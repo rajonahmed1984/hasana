@@ -470,7 +470,7 @@ export function HomePage() {
                             onTogglePreview={handleToggleSkyPreview}
                         />
 
-                        <div className="relative px-4 pb-4 pt-3 md:px-6 md:pb-6 md:pt-4">
+                        <div className="relative z-10 px-4 pb-4 pt-3 md:px-6 md:pb-6 md:pt-4">
                             <div className="md:flex md:items-center md:justify-between md:gap-6">
                                 <div className="text-center md:text-left md:flex-1 md:min-w-0">
                                     {inForbidden && (

@@ -240,32 +240,36 @@ export function PrayerCardCelestialArc({
     const rightTimeLabel = isDay ? `সূর্যাস্ত ${sunsetText}` : `সূর্যোদয় ${sunriseText}`;
 
     const skyBandBg = inForbidden
-        ? 'linear-gradient(180deg, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.08) 65%, transparent 100%)'
+        ? 'linear-gradient(180deg, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0.12) 42%, rgba(127, 29, 29, 0.03) 75%, transparent 100%)'
         : isDay
           ? isGoldenEdge
-              ? 'linear-gradient(180deg, rgba(120, 53, 15, 0.26) 0%, rgba(180, 83, 9, 0.08) 62%, transparent 100%)'
-              : 'linear-gradient(180deg, rgba(6, 95, 70, 0.25) 0%, rgba(16, 185, 129, 0.07) 62%, transparent 100%)'
+              ? 'linear-gradient(180deg, rgba(120, 53, 15, 0.26) 0%, rgba(180, 83, 9, 0.11) 40%, rgba(180, 83, 9, 0.03) 74%, transparent 100%)'
+              : 'linear-gradient(180deg, rgba(6, 95, 70, 0.25) 0%, rgba(16, 185, 129, 0.10) 40%, rgba(16, 185, 129, 0.02) 74%, transparent 100%)'
           : phase === 'evening'
-            ? 'linear-gradient(180deg, rgba(30, 27, 75, 0.42) 0%, rgba(49, 46, 129, 0.14) 58%, transparent 100%)'
-            : 'linear-gradient(180deg, rgba(2, 6, 23, 0.48) 0%, rgba(15, 23, 42, 0.16) 58%, transparent 100%)';
+            ? 'linear-gradient(180deg, rgba(30, 27, 75, 0.42) 0%, rgba(49, 46, 129, 0.18) 38%, rgba(49, 46, 129, 0.04) 72%, transparent 100%)'
+            : 'linear-gradient(180deg, rgba(2, 6, 23, 0.48) 0%, rgba(15, 23, 42, 0.20) 38%, rgba(15, 23, 42, 0.04) 72%, transparent 100%)';
 
     return (
-        <div
-            className="relative w-full h-24 sm:h-[6.5rem] overflow-hidden"
-            style={{ background: skyBandBg }}
-        >
-            {/* Soft ambient sky illumination following the Sun/Moon */}
+        <div className="relative w-full h-24 sm:h-[6.5rem]">
+            {/* Unclipped sky wash fading smoothly into the prayer card below */}
             <div
-                className={`absolute -top-6 w-64 h-36 -translate-x-1/2 pointer-events-none ${
+                className="absolute inset-x-0 top-0 h-44 sm:h-48 pointer-events-none"
+                style={{ background: skyBandBg }}
+                aria-hidden="true"
+            />
+
+            {/* Soft ambient sky illumination following the Sun/Moon without bottom clipping */}
+            <div
+                className={`absolute -top-4 w-72 h-44 -translate-x-1/2 pointer-events-none ${
                     isPreviewing ? '' : 'transition-all duration-1000 ease-out'
                 }`}
                 style={{
                     left: `${rx}%`,
                     background: inForbidden
-                        ? 'radial-gradient(ellipse at center, rgba(251, 113, 133, 0.16) 0%, transparent 70%)'
+                        ? 'radial-gradient(ellipse at center, rgba(251, 113, 133, 0.16) 0%, rgba(251, 113, 133, 0.05) 45%, transparent 74%)'
                         : isDay
-                          ? 'radial-gradient(ellipse at center, rgba(253, 224, 71, 0.16) 0%, rgba(212, 175, 55, 0.05) 45%, transparent 72%)'
-                          : 'radial-gradient(ellipse at center, rgba(186, 230, 253, 0.14) 0%, rgba(253, 230, 138, 0.05) 45%, transparent 72%)',
+                          ? 'radial-gradient(ellipse at center, rgba(253, 224, 71, 0.16) 0%, rgba(212, 175, 55, 0.06) 45%, transparent 75%)'
+                          : 'radial-gradient(ellipse at center, rgba(186, 230, 253, 0.15) 0%, rgba(253, 230, 138, 0.05) 45%, transparent 75%)',
                 }}
                 aria-hidden="true"
             />
