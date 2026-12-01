@@ -4,7 +4,6 @@ import {
     AlertCircle, 
     Compass, 
     MapPin, 
-    RotateCcw, 
     Sparkles, 
     Clock, 
     ArrowRight, 
@@ -16,13 +15,18 @@ import {
     ListCheck, 
     Footprints, 
     BookOpen, 
-    HelpCircle,
     ChevronDown,
     Layers,
     ShieldAlert
 } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { PageHero } from '../components/PageHero';
+import {
+    SaiInteractiveTracker,
+    TawafInteractiveTracker,
+    ChecklistPanel,
+    ProhibitionsPanel,
+} from '../components/UmrahTrackers';
 import { hapticImpact, nativeShare } from '../native';
 
 // 6 Core Steps with Detailed Instructions & Images
@@ -181,6 +185,7 @@ const defaultChecklist = [
 
 export function UmrahGuidePage() {
     const [viewMode, setViewMode] = useState('stepper'); // 'stepper', 'all', 'tracker', 'prohibitions', 'checklist'
+    const [trackerType, setTrackerType] = useState('sai'); // 'tawaf' | 'sai'
     const [activeStepIndex, setActiveStepIndex] = useState(0);
     const [copiedKey, setCopiedKey] = useState(null);
 
@@ -247,6 +252,15 @@ export function UmrahGuidePage() {
         }
     };
 
+    const handleTawafDecrement = () => {
+        hapticImpact();
+        if (tawafCompleted) {
+            setTawafCompleted(false);
+        } else if (tawafRound > 1) {
+            setTawafRound(prev => prev - 1);
+        }
+    };
+
     const resetTawaf = () => {
         hapticImpact();
         setTawafRound(1);
@@ -259,6 +273,15 @@ export function UmrahGuidePage() {
             setSaiLap(prev => prev + 1);
         } else {
             setSaiCompleted(true);
+        }
+    };
+
+    const handleSaiDecrement = () => {
+        hapticImpact();
+        if (saiCompleted) {
+            setSaiCompleted(false);
+        } else if (saiLap > 1) {
+            setSaiLap(prev => prev - 1);
         }
     };
 
@@ -328,33 +351,33 @@ export function UmrahGuidePage() {
                         <button
                             type="button"
                             onClick={() => { hapticImpact(); setViewMode('stepper'); }}
-                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
+                            className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
                                 viewMode === 'stepper'
                                     ? 'bg-primary text-gold shadow-sm scale-102'
                                     : 'bg-muted text-muted-foreground hover:text-foreground'
                             }`}
                         >
                             <Footprints className="w-4 h-4" />
-                            ধাপে ধাপে ভিউ ({activeStepIndex + 1}/6)
+                            ধাপে ধাপে ({activeStepIndex + 1}/6)
                         </button>
 
                         <button
                             type="button"
                             onClick={() => { hapticImpact(); setViewMode('all'); }}
-                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
+                            className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
                                 viewMode === 'all'
                                     ? 'bg-primary text-gold shadow-sm scale-102'
                                     : 'bg-muted text-muted-foreground hover:text-foreground'
                             }`}
                         >
                             <Layers className="w-4 h-4" />
-                            একনজরে পূর্ণাঙ্গ গাইড (6 ধাপ)
+                            একনজরে গাইড
                         </button>
 
                         <button
                             type="button"
                             onClick={() => { hapticImpact(); setViewMode('tracker'); }}
-                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
+                            className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
                                 viewMode === 'tracker'
                                     ? 'bg-primary text-gold shadow-sm scale-102'
                                     : 'bg-muted text-muted-foreground hover:text-foreground'
@@ -363,37 +386,11 @@ export function UmrahGuidePage() {
                             <Compass className="w-4 h-4" />
                             তাওয়াফ ও সাঈ কাউন্টার
                         </button>
-
-                        <button
-                            type="button"
-                            onClick={() => { hapticImpact(); setViewMode('prohibitions'); }}
-                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
-                                viewMode === 'prohibitions'
-                                    ? 'bg-primary text-gold shadow-sm scale-102'
-                                    : 'bg-muted text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            <ShieldAlert className="w-4 h-4 text-amber-500" />
-                            ইহরামের বিধিনিষেধ
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => { hapticImpact(); setViewMode('checklist'); }}
-                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all native-press select-none ${
-                                viewMode === 'checklist'
-                                    ? 'bg-primary text-gold shadow-sm scale-102'
-                                    : 'bg-muted text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            <ListCheck className="w-4 h-4" />
-                            প্রস্তুতি চেকলিস্ট ({checkedCount}/{checklist.length})
-                        </button>
                     </div>
                 </div>
             </div>
 
-            <div className="mx-auto max-w-5xl px-4 py-8">
+            <div className={`mx-auto max-w-5xl px-4 ${viewMode === 'tracker' ? 'py-2.5 md:py-5' : 'py-8'}`}>
                 {/* ============================================================== */}
                 {/* 1. STEPPER VIEW (INTERACTIVE STEP-BY-STEP SLIDESHOW) */}
                 {/* ============================================================== */}
@@ -481,6 +478,34 @@ export function UmrahGuidePage() {
                                 <p className="text-base text-foreground/90 leading-relaxed font-medium bg-muted/40 p-4 rounded-2xl border border-border/50">
                                     {currentStep.desc}
                                 </p>
+
+                                {/* Contextual Quick Anchors inside Step 1 */}
+                                {currentStep.step === 1 && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                hapticImpact();
+                                                document.getElementById('ihram-checklist')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/25 text-xs font-bold hover:bg-primary/15 transition native-press"
+                                        >
+                                            <ListCheck className="w-3.5 h-3.5" />
+                                            <span>প্রস্তুতি চেকলিস্ট ({checkedCount}/{checklist.length})</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                hapticImpact();
+                                                document.getElementById('ihram-prohibitions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold hover:bg-amber-500/15 transition native-press"
+                                        >
+                                            <ShieldAlert className="w-3.5 h-3.5" />
+                                            <span>ইহরামের বিধিনিষেধ ({prohibitions.length}টি)</span>
+                                        </button>
+                                    </div>
+                                )}
 
                                 {/* Prayers and Duas Section */}
                                 {(currentStep.arNiyyah || currentStep.arTalbiyah || currentStep.arTawafStart || currentStep.arZamzam || currentStep.arSaiStart) && (
@@ -621,12 +646,73 @@ export function UmrahGuidePage() {
                                 {/* Extra Important Tips */}
                                 {currentStep.points && (
                                     <div className="rounded-2xl bg-gold/10 border border-gold/30 p-4 text-xs sm:text-sm text-foreground space-y-1.5">
-                                        <span className="font-bold text-primary flex items-center gap-1">
+                                        <span className="font-bold text-primary dark:text-gold flex items-center gap-1">
                                             <Sparkles className="w-3.5 h-3.5" /> বিশেষ সতর্কবার্তা ও টিপস:
                                         </span>
                                         {currentStep.points.map((pt, i) => (
                                             <p key={i} className="text-muted-foreground pl-4">• {pt}</p>
                                         ))}
+                                    </div>
+                                )}
+
+                                {/* Contextual Embedded Interactive Modules inside their matching Step */}
+                                {currentStep.step === 1 && (
+                                    <div className="space-y-6 pt-2 border-t border-border/60">
+                                        <ChecklistPanel
+                                            checklist={checklist}
+                                            checklistProgress={checklistProgress}
+                                            onToggle={toggleChecklistItem}
+                                        />
+                                        <ProhibitionsPanel prohibitions={prohibitions} />
+                                    </div>
+                                )}
+
+                                {currentStep.step === 3 && (
+                                    <div className="space-y-2.5 pt-2 border-t border-border/60">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                                                <Compass className="w-4 h-4" /> সরাসরি তাওয়াফ কাউন্টার ব্যবহার করুন:
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => { hapticImpact(); setTrackerType('tawaf'); setViewMode('tracker'); }}
+                                                className="text-[11px] font-bold text-gold hover:underline"
+                                            >
+                                                ফোকাস মোড →
+                                            </button>
+                                        </div>
+                                        <TawafInteractiveTracker
+                                            tawafRound={tawafRound}
+                                            tawafCompleted={tawafCompleted}
+                                            onIncrement={handleTawafIncrement}
+                                            onDecrement={handleTawafDecrement}
+                                            onReset={resetTawaf}
+                                            onGoToSai={() => { hapticImpact(); setActiveStepIndex(4); }}
+                                        />
+                                    </div>
+                                )}
+
+                                {currentStep.step === 5 && (
+                                    <div className="space-y-2.5 pt-2 border-t border-border/60">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                                                <Footprints className="w-4 h-4" /> সরাসরি সাফা–মারওয়া সাঈ কাউন্টার ব্যবহার করুন:
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => { hapticImpact(); setTrackerType('sai'); setViewMode('tracker'); }}
+                                                className="text-[11px] font-bold text-gold hover:underline"
+                                            >
+                                                ফোকাস মোড →
+                                            </button>
+                                        </div>
+                                        <SaiInteractiveTracker
+                                            saiLap={saiLap}
+                                            saiCompleted={saiCompleted}
+                                            onIncrement={handleSaiIncrement}
+                                            onDecrement={handleSaiDecrement}
+                                            onReset={resetSai}
+                                        />
                                     </div>
                                 )}
 
@@ -658,11 +744,11 @@ export function UmrahGuidePage() {
                                     ) : (
                                         <button
                                             type="button"
-                                            onClick={() => { hapticImpact(); setViewMode('tracker'); }}
+                                            onClick={() => { hapticImpact(); setViewMode('all'); }}
                                             className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-md transition"
                                         >
-                                            তাওয়াফ কাউন্টার শুরু করুন
-                                            <Compass className="w-4 h-4" />
+                                            একনজরে সব ধাপ দেখুন
+                                            <Layers className="w-4 h-4" />
                                         </button>
                                     )}
                                 </div>
@@ -731,273 +817,54 @@ export function UmrahGuidePage() {
                 )}
 
                 {/* ============================================================== */}
-                {/* 3. TAWAF & SA'I INTERACTIVE TRACKER COUNTER */}
+                {/* 3. TAWAF & SA'I INTERACTIVE TRACKER COUNTER (ZERO-SCROLL) */}
                 {/* ============================================================== */}
                 {viewMode === 'tracker' && (
-                    <div className="space-y-8">
-                        {/* Tawaf Tracker Card */}
-                        <div className="rounded-3xl bg-card border-2 border-primary/30 p-6 md:p-8 shadow-sm">
-                            <div className="flex items-center justify-between pb-4 border-b border-border/60 mb-6">
-                                <div>
-                                    <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold">
-                                        তাওয়াফ ডিজিটাল সহায়ক
-                                    </span>
-                                    <h3 className="text-xl md:text-2xl font-extrabold text-foreground mt-1">
-                                        কাবা শরীফ তাওয়াফ কাউন্টার (7 চক্কর)
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">
-                                        হাজরে আসওয়াদ থেকে শুরু করে কাবার চারপাশ ঘড়ির কাঁটার বিপরীত দিকে 7 চক্কর গণনা করুন
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={resetTawaf}
-                                    className="p-2 text-muted-foreground hover:text-foreground rounded-full bg-muted transition"
-                                    title="কাউন্টার রিসেট করুন"
-                                >
-                                    <RotateCcw className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            {!tawafCompleted ? (
-                                <div className="flex flex-col items-center justify-center py-6 text-center">
-                                    {/* Circular Round Indicator */}
-                                    <div className="relative w-36 h-36 flex items-center justify-center rounded-full border-4 border-primary/20 bg-primary/5 shadow-inner mb-6">
-                                        <span className="text-4xl md:text-5xl font-black text-primary">
-                                            {tawafRound.toLocaleString('bn-BD-u-nu-latn')}
-                                        </span>
-                                        <span className="absolute bottom-6 text-xs font-bold text-muted-foreground">
-                                            / 7ম চক্কর
-                                        </span>
-                                    </div>
-
-                                    {/* Realtime Round Guidance */}
-                                    <div className="max-w-md bg-muted/60 border border-border p-4 rounded-2xl text-xs md:text-sm text-foreground/90 mb-6">
-                                        {tawafRound <= 3 ? (
-                                            <p className="font-semibold text-primary">
-                                                ⚡ 1ম-3য় চক্কর: পুরুষদের একটু দ্রুত ও বীরদর্পে চলা (রমল) সুন্নত এবং ডান কাঁধ খোলা রাখা (ইজতিবা)।
-                                            </p>
-                                        ) : (
-                                            <p className="font-semibold text-foreground">
-                                                🚶 4র্থ-7ম চক্কর: স্বাভাবিক পদক্ষেপে প্রশান্তির সাথে প্রদক্ষিণ করুন।
-                                            </p>
-                                        )}
-                                        <p className="text-xs text-muted-foreground mt-2">
-                                            হাজরে আসওয়াদে পৌঁছালে বলুন: <strong className="text-primary font-arabic text-sm">بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ</strong>
-                                        </p>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleTawafIncrement}
-                                        className="native-press w-full sm:w-auto px-10 py-3.5 rounded-2xl bg-primary text-gold text-base font-bold shadow-lg hover:opacity-95 transition flex items-center justify-center gap-2"
-                                    >
-                                        <span>চক্কর {tawafRound} সম্পন্ন (+1 গণনা)</span>
-                                        <ArrowRight className="w-5 h-5" />
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="text-center py-8 space-y-4">
-                                    <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-600 mx-auto flex items-center justify-center">
-                                        <Check className="w-8 h-8" />
-                                    </div>
-                                    <h4 className="text-xl font-bold text-emerald-600">
-                                        আলহামদুলিল্লাহ! আপনার 7 চক্কর তাওয়াফ সম্পন্ন হয়েছে।
-                                    </h4>
-                                    <p className="text-xs md:text-sm text-muted-foreground max-w-md mx-auto">
-                                        এখন ডান কাঁধ ঢেকে নিন, মাকামে ইবরাহীমের পেছনে 2 রাকাত তাওয়াফের সালাত আদায় করুন এবং তৃপ্তিভরে জমজম পান করে সাঈর জন্য অগ্রসর হোন।
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={resetTawaf}
-                                        className="native-press px-5 py-2 text-xs font-semibold rounded-full bg-muted text-foreground hover:bg-muted/80 transition"
-                                    >
-                                        পুনরায় গণনা শুরু করুন
-                                    </button>
-                                </div>
-                            )}
+                    <div className="max-w-lg mx-auto space-y-2.5">
+                        {/* Compact Sub-Switcher: Tawaf vs Sa'i */}
+                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-muted/60 border border-border">
+                            <button
+                                type="button"
+                                onClick={() => { hapticImpact(); setTrackerType('tawaf'); }}
+                                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition native-press ${
+                                    trackerType === 'tawaf'
+                                        ? 'bg-primary text-gold shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                তাওয়াফ (৭ চক্কর)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => { hapticImpact(); setTrackerType('sai'); }}
+                                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition native-press ${
+                                    trackerType === 'sai'
+                                        ? 'bg-primary text-gold shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                সাফা–মারওয়া সাঈ (৭ বার)
+                            </button>
                         </div>
 
-                        {/* Sa'i Tracker Card */}
-                        <div className="rounded-3xl bg-card border-2 border-emerald-500/30 p-6 md:p-8 shadow-sm">
-                            <div className="flex items-center justify-between pb-4 border-b border-border/60 mb-6">
-                                <div>
-                                    <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-xs font-bold">
-                                        সাঈ ডিজিটাল সহায়ক
-                                    </span>
-                                    <h3 className="text-xl md:text-2xl font-extrabold text-foreground mt-1">
-                                        সাফা ও মারওয়া সাঈ কাউন্টার (7 বার)
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">
-                                        সাফা থেকে শুরু করে মারওয়া পাহাড়ে 7ম বারে সমাপ্তি
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={resetSai}
-                                    className="p-2 text-muted-foreground hover:text-foreground rounded-full bg-muted transition"
-                                    title="কাউন্টার রিসেট করুন"
-                                >
-                                    <RotateCcw className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            {!saiCompleted ? (
-                                <div className="flex flex-col items-center justify-center py-6 text-center">
-                                    <div className="relative w-36 h-36 flex items-center justify-center rounded-full border-4 border-emerald-500/20 bg-emerald-500/5 shadow-inner mb-6">
-                                        <span className="text-4xl md:text-5xl font-black text-emerald-600">
-                                            {saiLap.toLocaleString('bn-BD-u-nu-latn')}
-                                        </span>
-                                        <span className="absolute bottom-6 text-xs font-bold text-muted-foreground">
-                                            / 7ম বার
-                                        </span>
-                                    </div>
-
-                                    {/* Direction indicator */}
-                                    <div className="max-w-md bg-muted/60 border border-border p-4 rounded-2xl text-xs md:text-sm text-foreground/90 mb-6">
-                                        <span className="text-xs font-bold text-emerald-600 block mb-1">
-                                            বর্তমান অভিমুখ:
-                                        </span>
-                                        <p className="text-base font-bold text-foreground">
-                                            {saiLap % 2 === 1 ? 'সাফা ➔ মারওয়া' : 'মারওয়া ➔ সাফা'}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground mt-2">
-                                            💡 মাঝের সবুজ লাইটের চিহ্নিত স্থানে পুরুষদের দ্রুতপায়ে দৌড়ানো সুন্নত।
-                                        </p>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleSaiIncrement}
-                                        className="native-press w-full sm:w-auto px-10 py-3.5 rounded-2xl bg-emerald-600 text-white text-base font-bold shadow-lg hover:bg-emerald-700 transition flex items-center justify-center gap-2"
-                                    >
-                                        <span>{saiLap % 2 === 1 ? 'মারওয়ায় পৌঁছেছি (+1)' : 'সাফায় পৌঁছেছি (+1)'}</span>
-                                        <ArrowRight className="w-5 h-5" />
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="text-center py-8 space-y-4">
-                                    <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-600 mx-auto flex items-center justify-center">
-                                        <Check className="w-8 h-8" />
-                                    </div>
-                                    <h4 className="text-xl font-bold text-emerald-600">
-                                        আলহামদুলিল্লাহ! আপনার সাঈ সমাপ্ত হয়েছে।
-                                    </h4>
-                                    <p className="text-xs md:text-sm text-muted-foreground max-w-md mx-auto">
-                                        এখন সর্বশেষ ওয়াজিব ধাপ হলো পুরুষদের সম্পূর্ণ মাথা মুণ্ডন (হলক) বা চুল ছোট করা (কসর) এবং নারীদের আঙুলের এক কর পরিমাণ চুল কাটা।
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={resetSai}
-                                        className="px-5 py-2 text-xs font-semibold rounded-full bg-muted text-foreground hover:bg-muted/80 transition"
-                                    >
-                                        পুনরায় গণনা শুরু করুন
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
-
-                {/* ============================================================== */}
-                {/* 4. PROHIBITIONS VIEW (ইহরামের নিষিদ্ধ বিষয়সমূহ) */}
-                {/* ============================================================== */}
-                {viewMode === 'prohibitions' && (
-                    <div className="space-y-6">
-                        <div className="rounded-3xl bg-amber-500/10 border border-amber-500/30 p-6 md:p-8">
-                            <div className="flex items-center gap-3 text-amber-700 dark:text-amber-400 mb-2">
-                                <ShieldAlert className="w-6 h-6 shrink-0" />
-                                <div>
-                                    <h3 className="text-lg md:text-xl font-bold">ইহরাম অবস্থায় নিষিদ্ধ বিষয়সমূহ (মুহাররামাতুল ইহরাম):</h3>
-                                    <p className="text-xs text-muted-foreground mt-0.5">
-                                        ইহরাম বাঁধার পর থেকে চুল কাটা বা হলকের পূর্ব পর্যন্ত এই বিষয়গুলো থেকে কঠোরভাবে বিরত থাকা ওয়াজিব
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-                            {prohibitions.map((p, idx) => (
-                                <div
-                                    key={idx}
-                                    className="rounded-2xl bg-card border border-border p-5 shadow-xs flex flex-col justify-between"
-                                >
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="w-7 h-7 rounded-lg bg-red-500/10 text-red-600 flex items-center justify-center text-xs font-bold">
-                                                {idx + 1}
-                                            </span>
-                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                                                {p.scope}
-                                            </span>
-                                        </div>
-                                        <h4 className="font-bold text-base text-foreground mb-1">
-                                            {p.title}
-                                        </h4>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">
-                                            {p.desc}
-                                        </p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* Dam / Penalty notes */}
-                        <div className="rounded-2xl bg-card border border-border p-5 text-xs text-muted-foreground space-y-2">
-                            <span className="font-bold text-foreground flex items-center gap-1.5 text-sm">
-                                <HelpCircle className="w-4 h-4 text-primary" /> ভুলবশত কোনো নিষিদ্ধ কাজ হয়ে গেলে করণীয়:
-                            </span>
-                            <p>
-                                অজ্ঞতাবশত বা ভুলবশত কোনো নিষিদ্ধ কাজ (যেমন আতর লাগানো বা চুল ঝরে যাওয়া) হয়ে গেলে তাৎক্ষণিকভাবে তা বন্ধ করে তওবা ও ইস্তিগফার করবেন। ইচ্ছাকৃত বা অসাবধানতাবশত নিষেধাজ্ঞা ভঙ্গ করলে অপরাধভেদে ফিদইয়া বা দম (একটি ছাগল/ভেড়া কোরবানি অথবা 6 জন মিসকিনকে খাবার খাওয়ানো) ওয়াজিব হতে পারে।
-                            </p>
-                        </div>
-                    </div>
-                )}
-
-                {/* ============================================================== */}
-                {/* 5. INTERACTIVE CHECKLIST VIEW */}
-                {/* ============================================================== */}
-                {viewMode === 'checklist' && (
-                    <div className="space-y-6 max-w-3xl mx-auto">
-                        <div className="rounded-3xl bg-card border border-border p-6 shadow-sm">
-                            <div className="flex items-center justify-between mb-4">
-                                <div>
-                                    <h3 className="text-lg md:text-xl font-bold text-foreground">উমরার প্রয়োজনীয় সামগ্রী চেকলিস্ট</h3>
-                                    <p className="text-xs text-muted-foreground">ভ্রমণের পূর্বে প্রতিটি প্রয়োজনীয় জিনিস প্রস্তুত করে টিকচিহ্ন দিন</p>
-                                </div>
-                                <span className="text-lg font-black text-primary">
-                                    {checklistProgress}%
-                                </span>
-                            </div>
-
-                            <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden mb-6">
-                                <div
-                                    className="h-full bg-primary transition-all duration-300 rounded-full"
-                                    style={{ width: `${checklistProgress}%` }}
-                                />
-                            </div>
-
-                            <div className="space-y-2.5">
-                                {checklist.map((item) => (
-                                    <label
-                                        key={item.id}
-                                        className={`flex items-center gap-3 p-3.5 rounded-2xl border transition cursor-pointer ${
-                                            item.checked
-                                                ? 'bg-primary/5 border-primary/30 text-muted-foreground line-through'
-                                                : 'bg-card border-border hover:border-primary/50 text-foreground'
-                                        }`}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={item.checked}
-                                            onChange={() => toggleChecklistItem(item.id)}
-                                            className="w-5 h-5 rounded-md border-border text-primary focus:ring-primary cursor-pointer accent-primary"
-                                        />
-                                        <span className="text-sm font-medium">{item.text}</span>
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
+                        {trackerType === 'sai' ? (
+                            <SaiInteractiveTracker
+                                saiLap={saiLap}
+                                saiCompleted={saiCompleted}
+                                onIncrement={handleSaiIncrement}
+                                onDecrement={handleSaiDecrement}
+                                onReset={resetSai}
+                            />
+                        ) : (
+                            <TawafInteractiveTracker
+                                tawafRound={tawafRound}
+                                tawafCompleted={tawafCompleted}
+                                onIncrement={handleTawafIncrement}
+                                onDecrement={handleTawafDecrement}
+                                onReset={resetTawaf}
+                                onGoToSai={() => { hapticImpact(); setTrackerType('sai'); }}
+                            />
+                        )}
                     </div>
                 )}
             </div>

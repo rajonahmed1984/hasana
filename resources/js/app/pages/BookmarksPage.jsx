@@ -401,7 +401,7 @@ export function BookmarksPage() {
                                         </div>
 
                                         {/* Arabic Verse */}
-                                        <p className="font-quran text-2xl md:text-3xl text-primary text-right leading-[2.1] my-3" dir="rtl">
+                                        <p className="font-quran text-2xl md:text-3xl text-primary dark:text-gold text-right leading-[2.1] my-3" dir="rtl">
                                             {b.text_ar}
                                         </p>
 
@@ -510,7 +510,7 @@ export function BookmarksPage() {
 
                                         {/* Arabic Hadith */}
                                         {h.text_ar && (
-                                            <p className="font-arabic text-xl md:text-2xl text-primary font-bold text-right leading-loose my-3" dir="rtl">
+                                            <p className="font-arabic text-xl md:text-2xl text-primary dark:text-gold font-bold text-right leading-loose my-3" dir="rtl">
                                                 {h.text_ar}
                                             </p>
                                         )}
@@ -641,7 +641,7 @@ export function BookmarksPage() {
 
                                         {/* Transliteration */}
                                         {d.transliteration && (
-                                            <p className="text-xs md:text-sm text-primary/80 italic my-2">
+                                            <p className="text-xs md:text-sm text-primary/80 dark:text-emerald-300/90 italic my-2">
                                                 উচ্চারণ: {d.transliteration}
                                             </p>
                                         )}

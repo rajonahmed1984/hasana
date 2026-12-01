@@ -24,6 +24,7 @@ import { hapticImpact, isNative } from '../native';
 import { trackPageView } from '../services/analytics';
 import { useModal } from '../context/ModalContext';
 import { useCloseOnBack } from '../services/backHandler';
+import { applyThemeToDom, setThemeMode, subscribeToTheme } from '../services/themeService';
 
 const navItems = [
     { to: '/', label: 'হোম', icon: Home },
@@ -65,10 +66,8 @@ export function Layout({ children }) {
     const { confirmExit } = useModal();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     useCloseOnBack(sidebarOpen, () => setSidebarOpen(false));
-    const [isDark, setIsDark] = useState(() => {
-        return document.documentElement.getAttribute('data-theme') === 'dark' ||
-            localStorage.getItem('hasana-theme') === 'dark';
-    });
+    const [themeState, setThemeState] = useState(() => applyThemeToDom());
+    const isDark = themeState.isDark;
 
     const location = useLocation();
     const navigate = useNavigate();
@@ -116,25 +115,32 @@ export function Layout({ children }) {
         trackPageView(location);
     }, [location.pathname, location.search]);
 
+    useEffect(() => {
+        const unsub = subscribeToTheme(setThemeState);
+        // Re-evaluate solar phase & auto Light/Dark every 30s
+        const timer = setInterval(() => {
+            setThemeState(applyThemeToDom());
+        }, 30000);
+        return () => {
+            unsub();
+            clearInterval(timer);
+        };
+    }, []);
+
     const toggleTheme = () => {
         hapticImpact();
-        const nextTheme = isDark ? 'light' : 'dark';
-        setIsDark(!isDark);
-        if (nextTheme === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('hasana-theme', 'dark');
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('hasana-theme', 'light');
-        }
+        setThemeState(setThemeMode(isDark ? 'light' : 'dark'));
+    };
+
+    const handleSelectThemeMode = (nextMode) => {
+        hapticImpact();
+        setThemeState(setThemeMode(nextMode));
     };
 
     return (
         <div className="min-h-screen min-h-[100dvh] flex flex-col bg-background text-foreground pb-bottom-nav">
             {/* Sticky Top Header (extends under the status bar in the edge-to-edge app) */}
-            <header className="sticky top-0 z-40 bg-gradient-to-r from-[#063b2c] via-[#084c39] to-[#063b2c] text-primary-foreground border-b border-gold/30 shadow-[0_2px_15px_rgba(0,0,0,0.25)] transition-colors pt-safe">
+            <header className="sticky top-0 z-40 app-header-themed text-primary-foreground border-b border-gold/30 shadow-[0_2px_15px_rgba(0,0,0,0.25)] transition-colors pt-safe">
                 <div className="app-header-bar mx-auto max-w-6xl flex items-center justify-between px-3 sm:px-4 py-1.5">
                     <div className="flex items-center gap-3">
                         <button
@@ -201,10 +207,16 @@ export function Layout({ children }) {
                             type="button"
                             aria-label="ডার্ক মোড পরিবর্তন"
                             onClick={toggleTheme}
-                            className="p-2 rounded-xl text-gold hover:bg-primary-foreground/10 active:scale-95 transition"
-                            title={isDark ? 'লাইট মোড' : 'ডার্ক মোড'}
+                            className="relative p-2 rounded-xl text-gold hover:bg-primary-foreground/10 active:scale-95 transition"
+                            title={themeState.mode === 'auto' ? `স্বয়ংক্রিয় (${themeState.phaseLabel})` : isDark ? 'লাইট মোড' : 'ডার্ক মোড'}
                         >
                             {isDark ? <Sun className="w-5 h-5 text-gold animate-spin-slow" /> : <Moon className="w-5 h-5 text-gold" />}
+                            {themeState.mode === 'auto' && (
+                                <span
+                                    className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-300 ring-1 ring-[#063b2c]"
+                                    aria-hidden="true"
+                                />
+                            )}
                         </button>
                         <Link
                             to="/bookmarks"
@@ -426,16 +438,29 @@ export function Layout({ children }) {
                         </div>
 
                         {/* Drawer Footer */}
-                        <div className="p-4 border-t border-border bg-muted/30 space-y-2">
-                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <div className="p-4 border-t border-border bg-muted/30 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                 <span>ভার্সন: 2.5</span>
-                                <button
-                                    onClick={toggleTheme}
-                                    className="flex items-center gap-1.5 font-medium text-primary hover:underline"
-                                >
-                                    {isDark ? <Sun className="w-4 h-4 text-gold" /> : <Moon className="w-4 h-4" />}
-                                    <span>{isDark ? 'লাইট মোড' : 'ডার্ক মোড'}</span>
-                                </button>
+                                <div className="inline-flex items-center rounded-full bg-background border border-border p-0.5 text-[11px] font-semibold">
+                                    {[
+                                        { id: 'auto', label: 'অটো' },
+                                        { id: 'light', label: 'লাইট' },
+                                        { id: 'dark', label: 'ডার্ক' },
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => handleSelectThemeMode(opt.id)}
+                                            className={`px-2 py-0.5 rounded-full transition ${
+                                                themeState.mode === opt.id
+                                                    ? 'bg-primary text-gold shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                             <div className="pt-2 border-t border-border/50 text-center">
                                 <a

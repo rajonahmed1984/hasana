@@ -72,9 +72,24 @@
     <script>
         (function() {
             try {
-                const theme = localStorage.getItem('hasana-theme') || 
-                    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                if (theme === 'dark') {
+                const stored = localStorage.getItem('hasana-theme-mode');
+                const mode = (stored === 'light' || stored === 'dark' || stored === 'auto') ? stored : 'auto';
+                var sunriseMin = 6 * 60;
+                var sunsetMin = 18 * 60;
+                try {
+                    const cached = JSON.parse(localStorage.getItem('hasana-dynamic-prayer-schedule') || 'null');
+                    if (Array.isArray(cached) && cached.length === 5) {
+                        if (cached[0] && cached[0].endHour != null) sunriseMin = cached[0].endHour * 60 + cached[0].endMin;
+                        if (cached[3] && cached[3].startHour != null) sunsetMin = cached[3].startHour * 60 + cached[3].startMin;
+                    }
+                } catch (err) {}
+
+                const now = new Date();
+                const nowMin = now.getHours() * 60 + now.getMinutes();
+                const isDay = nowMin >= sunriseMin && nowMin < sunsetMin;
+                const isDark = mode === 'dark' ? true : mode === 'light' ? false : !isDay;
+
+                if (isDark) {
                     document.documentElement.setAttribute('data-theme', 'dark');
                     document.documentElement.classList.add('dark');
                 }

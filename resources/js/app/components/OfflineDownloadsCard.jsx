@@ -111,7 +111,7 @@ export function OfflineDownloadsCard() {
             </div>
 
             {error && (
-                <div className="text-xs px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 font-medium">
+                <div className="text-xs px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 font-medium">
                     {error}
                 </div>
             )}

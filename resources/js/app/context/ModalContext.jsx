@@ -161,7 +161,7 @@ export function ModalProvider({ children }) {
                 );
             case 'exit':
                 return (
-                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 border border-amber-500/25 mx-auto flex items-center justify-center mb-3 shadow-md">
+                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 mx-auto flex items-center justify-center mb-3 shadow-md">
                         <LogOut className="w-7 h-7" />
                     </div>
                 );
@@ -173,7 +173,7 @@ export function ModalProvider({ children }) {
                 );
             case 'success':
                 return (
-                    <div className="w-14 h-14 rounded-2xl bg-green-500/10 text-green-600 border border-green-500/25 mx-auto flex items-center justify-center mb-3 shadow-md">
+                    <div className="w-14 h-14 rounded-2xl bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/25 mx-auto flex items-center justify-center mb-3 shadow-md">
                         <CheckCircle2 className="w-7 h-7" />
                     </div>
                 );

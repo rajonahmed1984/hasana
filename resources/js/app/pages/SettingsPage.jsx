@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Moon, Sun, ShieldCheck, RefreshCw, ExternalLink, Bell, BellRing, BellOff, Check, Send, Sparkles, BookOpen, Volume2 } from 'lucide-react';
+import { Moon, Sun, Clock, ShieldCheck, RefreshCw, ExternalLink, Bell, BellRing, BellOff, Check, Send, Sparkles, BookOpen, Volume2 } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { PageHero } from '../components/PageHero';
 import { OfflineDownloadsCard } from '../components/OfflineDownloadsCard';
 import { hapticImpact } from '../native';
 import { playNotificationSound } from '../services/soundService';
+import { resolveAppearance, setThemeMode, subscribeToTheme } from '../services/themeService';
 import { 
     isPrayerNotificationEnabled, 
     enablePrayerNotifications, 
@@ -25,10 +26,8 @@ import { isNative } from '../native';
 
 export function SettingsPage() {
     const { confirm, alert: customAlert } = useModal();
-    const [isDark, setIsDark] = useState(() => {
-        return document.documentElement.getAttribute('data-theme') === 'dark' ||
-            localStorage.getItem('hasana-theme') === 'dark';
-    });
+    const [themeState, setThemeState] = useState(() => resolveAppearance());
+    const isDark = themeState.isDark;
 
     const [notificationsActive, setNotificationsActive] = useState(false);
     const [dailyAyahActive, setDailyAyahActive] = useState(false);
@@ -41,11 +40,13 @@ export function SettingsPage() {
     const [installedVer, setInstalledVer] = useState('1.3');
 
     useEffect(() => {
+        const unsubTheme = subscribeToTheme(setThemeState);
         setNotificationsActive(isPrayerNotificationEnabled());
         setDailyAyahActive(isDailyAyahNotificationEnabled());
         if (isNative()) {
             CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.3')).catch(() => {});
         }
+        return unsubTheme;
     }, []);
 
     const handleManualUpdateCheck = async () => {
@@ -83,19 +84,9 @@ export function SettingsPage() {
         }
     };
 
-    const toggleTheme = () => {
+    const handleSelectTheme = (mode) => {
         hapticImpact();
-        const next = !isDark;
-        setIsDark(next);
-        if (next) {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('hasana-theme', 'dark');
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('hasana-theme', 'light');
-        }
+        setThemeState(setThemeMode(mode));
     };
 
     const handleToggleNotification = async () => {
@@ -202,29 +193,52 @@ export function SettingsPage() {
 
             <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
                 {/* Theme Setting */}
-                <div className="rounded-2xl bg-card border border-border p-5 shadow-sm flex items-center justify-between">
+                <div className="rounded-2xl bg-card border border-border p-5 shadow-sm space-y-4">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                            {isDark ? <Moon className="w-5 h-5 text-gold" /> : <Sun className="w-5 h-5" />}
+                        <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            {themeState.mode === 'auto'
+                                ? <Clock className="w-5 h-5 text-gold" />
+                                : isDark
+                                  ? <Moon className="w-5 h-5 text-gold" />
+                                  : <Sun className="w-5 h-5 text-gold" />}
                         </div>
                         <div>
-                            <h3 className="font-bold text-base">ডার্ক মোড (Dark Theme)</h3>
-                            <p className="text-xs text-muted-foreground">রাতে বা কম আলোতে পড়ার সুবিধার জন্য</p>
+                            <h3 className="font-bold text-base">অ্যাপের থিম (Appearance)</h3>
+                            <p className="text-xs text-muted-foreground">
+                                {themeState.mode === 'auto'
+                                    ? `সময়ের সাথে স্বয়ংক্রিয় (${themeState.phaseLabel} • সূর্যোদয় ${themeState.sunriseText}, সূর্যাস্ত ${themeState.sunsetText})`
+                                    : isDark
+                                      ? 'ডার্ক মোড সক্রিয় আছে'
+                                      : 'লাইট মোড সক্রিয় আছে'}
+                            </p>
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={toggleTheme}
-                        aria-label="ডার্ক মোড পরিবর্তন"
-                        className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                            isDark ? 'bg-primary' : 'bg-muted'
-                        }`}
-                    >
-                        <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                            isDark ? 'translate-x-5' : 'translate-x-0'
-                        }`} />
-                    </button>
+                    <div className="grid grid-cols-3 gap-2">
+                        {[
+                            { id: 'auto', label: 'সময়ের সাথে', icon: Clock },
+                            { id: 'light', label: 'লাইট', icon: Sun },
+                            { id: 'dark', label: 'ডার্ক', icon: Moon },
+                        ].map((opt) => {
+                            const Icon = opt.icon;
+                            const active = themeState.mode === opt.id;
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => handleSelectTheme(opt.id)}
+                                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold border transition native-press ${
+                                        active
+                                            ? 'bg-primary text-gold border-primary shadow-sm'
+                                            : 'bg-muted/40 text-foreground/80 border-border hover:bg-muted'
+                                    }`}
+                                >
+                                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{opt.label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
                 {/* Namaz Notification Setting (Firebase FCM) */}
@@ -409,7 +423,7 @@ export function SettingsPage() {
                     <button
                         type="button"
                         onClick={handleClearStorage}
-                        className="px-4 py-2 rounded-xl bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white font-bold text-xs transition"
+                        className="px-4 py-2 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white font-bold text-xs transition"
                     >
                         ডাটা মুছুন
                     </button>

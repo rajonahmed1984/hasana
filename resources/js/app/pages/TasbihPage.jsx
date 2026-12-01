@@ -1,7 +1,20 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Volume2, VolumeX, Smartphone, Sparkles, ChevronDown } from 'lucide-react';
+import {
+    ArrowLeft,
+    RotateCcw,
+    Volume2,
+    VolumeX,
+    Smartphone,
+    Sparkles,
+    ChevronDown,
+    MoonStar,
+    Trees,
+    Info,
+    X,
+} from 'lucide-react';
 import { Layout } from '../components/Layout';
+import { TasbihAtmosphere, CelestialStage, GardenStage } from '../components/TasbihScenes';
 import { hapticImpact } from '../native';
 
 const DHIKR_PRESETS = [
@@ -99,6 +112,11 @@ const DHIKR_PRESETS = [
 
 const TARGET_PRESETS = [33, 99, 100, 300, 1000, 0]; // 0 = unlimited
 
+const SCENES = [
+    { id: 'celestial', label: 'নূরানী চক্র', icon: MoonStar },
+    { id: 'garden', label: 'রহমতের বাগান', icon: Trees },
+];
+
 // ── Sound ──
 // One AudioContext for the whole page. Creating a new one per tap hits the
 // browser / WebView limit after a few taps and the sound drops out.
@@ -154,6 +172,16 @@ const playCompleteSound = () => {
 
 export function TasbihPage() {
     const navigate = useNavigate();
+
+    // Visual animation scene ('celestial' or 'garden')
+    const [scene, setScene] = useState(() => {
+        try {
+            const saved = localStorage.getItem('hasana-tasbih-scene');
+            return saved === 'garden' ? 'garden' : 'celestial';
+        } catch {
+            return 'celestial';
+        }
+    });
 
     // Selected Dhikr index
     const [selectedDhikrIndex, setSelectedDhikrIndex] = useState(() => {
@@ -211,11 +239,14 @@ export function TasbihPage() {
         }
     });
 
-    // Celebration animation state on target reach
+    // Virtue drawer & animation states
+    const [showVirtue, setShowVirtue] = useState(false);
     const [celebrating, setCelebrating] = useState(false);
     const [buttonActive, setButtonActive] = useState(false);
+    const [tapPopKey, setTapPopKey] = useState(0);
+    const [effects, setEffects] = useState([]);
 
-    // Save count
+    // Save count & preferences
     useEffect(() => {
         try {
             localStorage.setItem(`hasana-tasbih-count-${currentDhikr.id}`, String(count));
@@ -227,10 +258,22 @@ export function TasbihPage() {
         }
     }, [count, laps, target, currentDhikr.id, selectedDhikrIndex]);
 
+    const handleSceneChange = (nextScene) => {
+        if (nextScene === scene) return;
+        hapticImpact();
+        setScene(nextScene);
+        try {
+            localStorage.setItem('hasana-tasbih-scene', nextScene);
+        } catch {
+            // ignore
+        }
+    };
+
     // Handle Dhikr Change
     const handleSelectDhikr = (idx) => {
         hapticImpact();
         setSelectedDhikrIndex(idx);
+        setCelebrating(false);
         const dhikr = DHIKR_PRESETS[idx];
         const savedCount = parseInt(localStorage.getItem(`hasana-tasbih-count-${dhikr.id}`) || '0', 10);
         const savedLaps = parseInt(localStorage.getItem(`hasana-tasbih-laps-${dhikr.id}`) || '0', 10);
@@ -245,14 +288,32 @@ export function TasbihPage() {
     useEffect(() => { countRef.current = count; }, [count]);
     const celebrateTimer = useRef(null);
     const pressTimer = useRef(null);
+    const effectTimers = useRef(new Set());
+    const fxIdRef = useRef(0);
+
     useEffect(() => () => {
         clearTimeout(celebrateTimer.current);
         clearTimeout(pressTimer.current);
+        effectTimers.current.forEach((t) => clearTimeout(t));
+        effectTimers.current.clear();
+    }, []);
+
+    const spawnTapEffect = useCallback(() => {
+        const id = ++fxIdRef.current;
+        const dx = ((id % 5) - 2) * 10;
+        setEffects((prev) => [...prev.slice(-6), { id, dx }]);
+        const timer = setTimeout(() => {
+            effectTimers.current.delete(timer);
+            setEffects((prev) => prev.filter((item) => item.id !== id));
+        }, 850);
+        effectTimers.current.add(timer);
     }, []);
 
     // Increment count on tap
     const handleTapCount = useCallback(() => {
         setButtonActive(true);
+        setTapPopKey((k) => k + 1);
+        spawnTapEffect();
         clearTimeout(pressTimer.current);
         pressTimer.current = setTimeout(() => setButtonActive(false), 120);
 
@@ -262,7 +323,7 @@ export function TasbihPage() {
 
         const next = countRef.current + 1;
         if (target > 0 && next >= target) {
-            // Round complete: the chime always plays so the user knows the target is reached
+            // Round complete: chime plays and celebration holds full visual bloom briefly
             countRef.current = 0;
             setCount(0);
             setLaps((l) => l + 1);
@@ -273,15 +334,21 @@ export function TasbihPage() {
             return;
         }
 
+        // If user taps quickly before celebration ends, start fresh immediately
+        if (celebrating) {
+            clearTimeout(celebrateTimer.current);
+            setCelebrating(false);
+        }
+
         countRef.current = next;
         setCount(next);
         if (soundEnabled) playTapSound();
-    }, [target, vibrationEnabled, soundEnabled]);
+    }, [target, vibrationEnabled, soundEnabled, celebrating, spawnTapEffect]);
 
     // Keyboard support (Space bar to count)
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT') {
+            if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
                 e.preventDefault();
                 handleTapCount();
             }
@@ -294,8 +361,10 @@ export function TasbihPage() {
     const handleReset = () => {
         hapticImpact();
         if (window.confirm('আপনি কি বর্তমান তসবিহ গণনা রিসেট করতে চান?')) {
+            countRef.current = 0;
             setCount(0);
             setLaps(0);
+            setCelebrating(false);
         }
     };
 
@@ -315,8 +384,12 @@ export function TasbihPage() {
         try { localStorage.setItem('hasana-tasbih-vibrate', String(next)); } catch {}
     };
 
-    // Target Progress percentage
-    const progressPercent = target > 0 ? Math.min(100, Math.round((count / target) * 100)) : 100;
+    // Smooth visual progress (0..1); holds at 1 during round-complete celebration
+    const visualProgress = celebrating
+        ? 1
+        : target > 0
+          ? Math.min(1, count / target)
+          : (count % 100) / 100;
 
     // Convert number to Bengali digits
     const toBn = (num) => {
@@ -324,26 +397,26 @@ export function TasbihPage() {
         return String(num).replace(/\d/g, (d) => bnDigits[Number(d)]);
     };
 
-    // Progress ring around the tap circle
-    const RING_R = 46;
-    const RING_C = 2 * Math.PI * RING_R;
-
-    const iconBtn = (active) => `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition native-press ${
-        active ? 'bg-gold/20 text-gold' : 'bg-white/5 text-emerald-100/50'
+    const iconBtn = (active) => `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition native-press backdrop-blur-sm border ${
+        active
+            ? 'bg-gold/25 border-gold/40 text-gold'
+            : 'bg-black/25 border-white/10 text-emerald-100/70 hover:text-white'
     }`;
 
     return (
         <Layout>
-            {/* One screen-high column between the app header and the bottom navigation */}
-            <main className="tasbih-screen bg-gradient-to-b from-[#082e21] to-[#02130c] text-white select-none overflow-hidden">
-                <div className="mx-auto max-w-md h-full flex flex-col px-4 py-3 gap-3">
+            {/* Full-bleed living atmospheric canvas between header and bottom nav */}
+            <main className="tasbih-screen relative bg-[#031510] text-white select-none overflow-hidden">
+                <TasbihAtmosphere progress={visualProgress} scene={scene} />
+
+                <div className="relative z-10 mx-auto max-w-md h-full flex flex-col px-4 py-2.5 gap-2">
                     {/* Controls: back, dhikr selector, sound, vibration, reset */}
                     <div className="flex items-center gap-2 shrink-0">
                         <button
                             type="button"
                             aria-label="ফিরে যান"
                             onClick={() => { hapticImpact(); navigate(-1); }}
-                            className={`${iconBtn(false)} !text-emerald-100/80`}
+                            className={`${iconBtn(false)} !text-emerald-100/90`}
                         >
                             <ArrowLeft className="w-4 h-4" />
                         </button>
@@ -352,7 +425,7 @@ export function TasbihPage() {
                                 value={selectedDhikrIndex}
                                 onChange={(e) => handleSelectDhikr(Number(e.target.value))}
                                 aria-label="জিকির নির্বাচন করুন"
-                                className="w-full h-9 bg-white/5 border border-gold/30 text-gold font-semibold text-sm rounded-xl pl-3 pr-8 appearance-none outline-none truncate cursor-pointer"
+                                className="w-full h-9 bg-black/30 backdrop-blur-sm border border-gold/35 text-gold font-semibold text-sm rounded-xl pl-3 pr-8 appearance-none outline-none truncate cursor-pointer"
                             >
                                 {DHIKR_PRESETS.map((d, i) => (
                                     <option key={d.id} value={i} className="bg-[#052016] text-emerald-100">
@@ -368,30 +441,92 @@ export function TasbihPage() {
                         <button type="button" onClick={toggleVibration} aria-label={vibrationEnabled ? 'ভাইব্রেশন বন্ধ করুন' : 'ভাইব্রেশন চালু করুন'} className={iconBtn(vibrationEnabled)}>
                             <Smartphone className="w-4 h-4" />
                         </button>
-                        <button type="button" onClick={handleReset} aria-label="গণনা রিসেট করুন" className={`${iconBtn(false)} !text-red-300/80`}>
+                        <button type="button" onClick={handleReset} aria-label="গণনা রিসেট করুন" className={`${iconBtn(false)} !text-red-300/85`}>
                             <RotateCcw className="w-4 h-4" />
                         </button>
                     </div>
 
                     {/* Current dhikr */}
                     <div className="text-center shrink-0">
-                        <p className="font-arabic text-2xl font-bold text-gold leading-relaxed line-clamp-2" dir="rtl">
+                        <p className="font-arabic text-2xl font-bold text-gold leading-relaxed line-clamp-2 drop-shadow-[0_1px_6px_rgba(0,0,0,0.6)]" dir="rtl">
                             {currentDhikr.title_ar}
                         </p>
-                        <p className="text-base font-semibold text-white mt-0.5 line-clamp-2">
+                        <p className="text-base font-semibold text-white mt-0.5 line-clamp-1">
                             {currentDhikr.pronunciation_bn}
                         </p>
-                        <p className="text-sm text-emerald-100/70 mt-0.5 line-clamp-2">
+                        <p className="text-xs sm:text-sm text-emerald-100/75 mt-0.5 line-clamp-1">
                             {currentDhikr.meaning}
                         </p>
                     </div>
 
-                    {/* Tap circle: takes the remaining height and scales with the screen */}
+                    {/* Scene Switcher & Virtue Pill */}
+                    <div className="flex items-center justify-center gap-2 shrink-0">
+                        <div
+                            className="inline-flex items-center p-0.5 rounded-full bg-black/30 backdrop-blur-sm border border-white/10"
+                            role="tablist"
+                            aria-label="তাসবিহ অ্যানিমেশন থিম"
+                        >
+                            {SCENES.map((s) => {
+                                const Icon = s.icon;
+                                const active = scene === s.id;
+                                return (
+                                    <button
+                                        key={s.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        onClick={() => handleSceneChange(s.id)}
+                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all native-press ${
+                                            active
+                                                ? 'bg-gold text-[#06241a] shadow-sm'
+                                                : 'text-emerald-100/75 hover:text-white'
+                                        }`}
+                                    >
+                                        <Icon className="w-3 h-3" />
+                                        <span>{s.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => { hapticImpact(); setShowVirtue((v) => !v); }}
+                            aria-label="জিকিরের ফজিলত দেখুন"
+                            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition native-press backdrop-blur-sm ${
+                                showVirtue
+                                    ? 'bg-gold/25 border-gold/45 text-amber-100'
+                                    : 'bg-black/30 border-white/10 text-emerald-100/75 hover:text-white'
+                            }`}
+                        >
+                            <Info className="w-3 h-3" />
+                            <span>ফজিলত</span>
+                        </button>
+                    </div>
+
+                    {/* Interactive Stage: Tap anywhere inside to count */}
                     <div className="tasbih-stage flex-1 min-h-0 flex items-center justify-center relative">
+                        {showVirtue && (
+                            <div className="absolute top-1 inset-x-2 z-30 rounded-2xl bg-[#052319]/90 backdrop-blur-md border border-gold/35 px-3.5 py-2.5 text-center shadow-xl animate-fade-scale">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowVirtue(false)}
+                                    aria-label="বন্ধ করুন"
+                                    className="absolute right-2 top-2 text-emerald-100/60 hover:text-white"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                                <p className="text-[11px] font-bold text-gold mb-0.5">ফজিলত</p>
+                                <p className="text-xs text-emerald-50/95 leading-relaxed pr-4">
+                                    {currentDhikr.virtue}
+                                </p>
+                            </div>
+                        )}
+
                         {celebrating && (
-                            <div className="absolute top-0 px-3 py-1 rounded-full bg-gold text-[#06241a] font-bold text-xs shadow-lg flex items-center gap-1.5 z-10">
+                            <div className="absolute top-1 px-3.5 py-1 rounded-full bg-gold text-[#06241a] font-bold text-xs shadow-[0_0_20px_rgba(212,175,55,0.6)] flex items-center gap-1.5 z-30 animate-scale-in pointer-events-none">
                                 <Sparkles className="w-3.5 h-3.5" />
-                                <span>মাশাআল্লাহ! ১ চক্র সম্পন্ন</span>
+                                <span>মাশাআল্লাহ! {toBn(laps)} চক্র সম্পন্ন</span>
                             </div>
                         )}
 
@@ -399,32 +534,32 @@ export function TasbihPage() {
                             type="button"
                             onClick={handleTapCount}
                             aria-label="গণনা করুন"
-                            className={`tasbih-circle relative rounded-full flex flex-col items-center justify-center cursor-pointer touch-manipulation transition-transform duration-100 ${
-                                buttonActive ? 'scale-95' : ''
-                            }`}
+                            className="w-full h-full flex items-center justify-center cursor-pointer touch-manipulation focus:outline-none relative"
                         >
-                            <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full -rotate-90" aria-hidden="true">
-                                <circle cx="50" cy="50" r={RING_R} fill="#0b3a2b" stroke="rgba(212,175,55,0.15)" strokeWidth="3" />
-                                {target > 0 && (
-                                    <circle
-                                        cx="50" cy="50" r={RING_R} fill="none"
-                                        stroke="#d4af37" strokeWidth="3" strokeLinecap="round"
-                                        strokeDasharray={RING_C}
-                                        strokeDashoffset={RING_C * (1 - progressPercent / 100)}
-                                        className="transition-[stroke-dashoffset] duration-200"
-                                    />
-                                )}
-                            </svg>
-                            <span className="relative text-7xl font-black tabular-nums text-white">
-                                {toBn(count)}
-                            </span>
-                            <span className="relative text-base font-semibold text-gold/80 mt-1">
-                                {target > 0 ? `/ ${toBn(target)}` : 'ট্যাপ করুন'}
-                            </span>
-                            {laps > 0 && (
-                                <span className="relative mt-2 text-sm font-semibold text-emerald-100/80">
-                                    চক্র: {toBn(laps)}
-                                </span>
+                            {scene === 'garden' ? (
+                                <GardenStage
+                                    progress={visualProgress}
+                                    count={count}
+                                    target={target}
+                                    laps={laps}
+                                    toBn={toBn}
+                                    buttonActive={buttonActive}
+                                    celebrating={celebrating}
+                                    tapPopKey={tapPopKey}
+                                    effects={effects}
+                                />
+                            ) : (
+                                <CelestialStage
+                                    progress={visualProgress}
+                                    count={count}
+                                    target={target}
+                                    laps={laps}
+                                    toBn={toBn}
+                                    buttonActive={buttonActive}
+                                    celebrating={celebrating}
+                                    tapPopKey={tapPopKey}
+                                    effects={effects}
+                                />
                             )}
                         </button>
                     </div>
@@ -435,9 +570,11 @@ export function TasbihPage() {
                             <button
                                 key={t}
                                 type="button"
-                                onClick={() => { hapticImpact(); setTarget(t); }}
-                                className={`min-w-[2.75rem] px-2.5 py-1.5 rounded-lg text-base font-bold transition native-press ${
-                                    target === t ? 'bg-gold text-[#06241a]' : 'bg-white/5 text-emerald-100/70'
+                                onClick={() => { hapticImpact(); setTarget(t); setCelebrating(false); }}
+                                className={`min-w-[2.75rem] px-2.5 py-1 rounded-lg text-sm sm:text-base font-bold transition native-press backdrop-blur-sm border ${
+                                    target === t
+                                        ? 'bg-gold border-gold text-[#06241a] shadow-[0_0_12px_rgba(212,175,55,0.4)]'
+                                        : 'bg-black/30 border-white/10 text-emerald-100/80 hover:text-white'
                                 }`}
                             >
                                 {t === 0 ? '∞' : toBn(t)}

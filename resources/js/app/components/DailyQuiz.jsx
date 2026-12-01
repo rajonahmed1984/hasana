@@ -84,7 +84,7 @@ export function DailyQuiz() {
                 </span>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     {streak.count > 0 && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600" title="টানা যত দিন কুইজ শেষ করেছেন">
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400" title="টানা যত দিন কুইজ শেষ করেছেন">
                             <Flame className="w-3.5 h-3.5" /> {streak.count} দিন
                         </span>
                     )}

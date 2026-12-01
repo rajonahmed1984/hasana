@@ -539,7 +539,7 @@ export function PrayerTimesPage() {
                                                     {prayer.name}
                                                 </h3>
                                                 {isActive && (
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold text-primary">
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold text-[#062319]">
                                                         চলমান
                                                     </span>
                                                 )}

@@ -23,6 +23,8 @@ import {
     Circle
 } from 'lucide-react';
 import { DuaHandsIcon, KaabaIcon, TasbihIcon } from '../components/IslamicIcons';
+import { HeroSkyBackdrop, PrayerCardCelestialArc, getCelestialState } from '../components/HeroCelestialSky';
+import { applyThemeToDom } from '../services/themeService';
 import { Layout } from '../components/Layout';
 import { ShareCardModal } from '../components/ShareCardModal';
 import { SmartSearchInput } from '../components/SmartSearchInput';
@@ -92,6 +94,7 @@ export function HomePage() {
     const [appUpdateInfo, setAppUpdateInfo] = useState(null);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [homeQuery, setHomeQuery] = useState('');
+    const [previewMinutes, setPreviewMinutes] = useState(null);
 
     // Toggle search card when header search button is clicked or ?search=open in URL
     useEffect(() => {
@@ -192,6 +195,7 @@ export function HomePage() {
                 setLocationData(res.location);
                 if (res.schedule) {
                     setPrayerTimes(res.schedule);
+                    applyThemeToDom(null, new Date(), res.schedule);
                 }
                 setShowLocationBanner(false);
                 localStorage.setItem('hasana-location-prompted', 'true');
@@ -219,6 +223,7 @@ export function HomePage() {
             if (schedule && schedule.length === 5) {
                 setPrayerTimes(schedule);
                 localStorage.setItem('hasana-dynamic-prayer-schedule', JSON.stringify(schedule));
+                applyThemeToDom(null, new Date(), schedule);
             }
         });
     }, []);
@@ -269,6 +274,29 @@ export function HomePage() {
         const interval = setInterval(updateClock, 1000);
         return () => clearInterval(interval);
     }, []);
+
+    // Smooth 24-hour celestial & theme preview timelapse
+    useEffect(() => {
+        if (previewMinutes === null) return undefined;
+        const timer = setInterval(() => {
+            setPreviewMinutes((prev) => (prev === null || prev + 6 >= 1440 ? null : prev + 6));
+        }, 40);
+        return () => clearInterval(timer);
+    }, [previewMinutes !== null]);
+
+    // Sync page appearance with preview time or live prayer schedule
+    useEffect(() => {
+        const targetTime =
+            previewMinutes !== null
+                ? new Date(Date.now() + previewMinutes * 60000)
+                : new Date();
+        applyThemeToDom(null, targetTime, prayerTimes);
+    }, [previewMinutes, prayerTimes]);
+
+    const handleToggleSkyPreview = () => {
+        hapticImpact();
+        setPreviewMinutes((prev) => (prev !== null ? null : 0));
+    };
 
     const activeVerse = dailyAyah ? {
         title: 'আজকের দিনের আয়াত',
@@ -328,6 +356,8 @@ export function HomePage() {
     // While a forbidden prayer time runs, the whole card turns red and counts down to its end
     const forbidden = getForbiddenStatus(prayerTimes, nowTime);
     const inForbidden = Boolean(forbidden?.active);
+    const skyTime = previewMinutes !== null ? new Date(nowTime.getTime() + previewMinutes * 60000) : nowTime;
+    const celestial = getCelestialState(prayerTimes, skyTime);
 
     // On Fridays the Dhuhr tile reads "জুমা"
     const isFriday = isJumuahDay(nowTime);
@@ -373,6 +403,7 @@ export function HomePage() {
             {/* ───── Hero: greeting, location and live prayer card ───── */}
             <section className="bg-hero text-primary-foreground relative overflow-hidden">
                 <div className="absolute inset-0 pattern opacity-25 pointer-events-none" />
+                <HeroSkyBackdrop celestial={celestial} inForbidden={inForbidden} />
                 <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-48 bg-gold/15 blur-3xl rounded-full pointer-events-none" />
 
                 <div className="relative mx-auto max-w-5xl px-4 pt-4 pb-10 md:pt-10 md:pb-16">
@@ -432,33 +463,24 @@ export function HomePage() {
                         inForbidden ? 'border-rose-400/50' : 'border-gold/35'
                     }`}>
                         {inForbidden && <div className="absolute inset-0 bg-gradient-to-b from-rose-500/15 to-transparent pointer-events-none" />}
-                        {/* Mosque silhouette backdrop */}
-                        <svg viewBox="0 0 240 75" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[26rem] max-w-none h-auto text-gold opacity-[0.12] pointer-events-none" fill="none" stroke="currentColor" aria-hidden="true">
-                            <path d="M 12 75 C 12 38, 48 16, 120 4 C 192 16, 228 38, 228 75" strokeWidth="2" strokeLinecap="round" />
-                            <path d="M 88 75 C 88 50, 102 42, 120 32 C 138 42, 152 50, 152 75 Z" fill="currentColor" fillOpacity="0.5" strokeWidth="1.2" />
-                            <path d="M 120 28 Q 118 23 120 18 Q 124 23 120 28" fill="currentColor" />
-                            <rect x="64" y="44" width="7" height="31" rx="1.5" fill="currentColor" fillOpacity="0.5" strokeWidth="1" />
-                            <polygon points="67.5,35 64,44 71,44" fill="currentColor" />
-                            <rect x="169" y="44" width="7" height="31" rx="1.5" fill="currentColor" fillOpacity="0.5" strokeWidth="1" />
-                            <polygon points="172.5,35 169,44 176,44" fill="currentColor" />
-                        </svg>
+                        <PrayerCardCelestialArc
+                            celestial={celestial}
+                            inForbidden={inForbidden}
+                            isPreviewing={previewMinutes !== null}
+                            onTogglePreview={handleToggleSkyPreview}
+                        />
 
-                        <div className="relative p-4 md:p-6">
+                        <div className="relative px-4 pb-4 pt-3 md:px-6 md:pb-6 md:pt-4">
                             <div className="md:flex md:items-center md:justify-between md:gap-6">
                                 <div className="text-center md:text-left md:flex-1 md:min-w-0">
-                                    {inForbidden ? (
+                                    {inForbidden && (
                                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[11px] md:text-xs font-bold">
                                             <Ban className="w-3.5 h-3.5 animate-pulse" />
                                             <span>এখন নামাজের নিষিদ্ধ সময়</span>
                                         </span>
-                                    ) : (
-                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold/20 border border-gold/45 text-gold text-[11px] md:text-xs font-bold">
-                                            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-                                            <span>{`বর্তমান ওয়াক্ত: ${countdownData.currentPrayerName}`}</span>
-                                        </span>
                                     )}
 
-                                    <p className={`mt-2.5 text-[2.6rem] leading-none sm:text-5xl md:text-6xl font-black tracking-tight tabular-nums ${
+                                    <p className={`${inForbidden ? 'mt-2.5' : 'mt-1 md:mt-0'} text-[2.6rem] leading-none sm:text-5xl md:text-6xl font-black tracking-tight tabular-nums ${
                                         inForbidden
                                             ? 'text-rose-200 drop-shadow-[0_2px_14px_rgba(244,63,94,0.45)]'
                                             : 'text-gold drop-shadow-[0_2px_14px_rgba(212,175,55,0.45)]'
@@ -566,7 +588,7 @@ export function HomePage() {
                             onClick={() => hapticImpact()}
                             className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-card border border-border hover:border-gold/50 px-3.5 py-2 text-xs font-semibold text-foreground/90 shadow-xs native-press"
                         >
-                            <Icon className="w-4 h-4 text-primary" />
+                            <Icon className="w-4 h-4 text-primary dark:text-gold" />
                             <span>{label}</span>
                         </Link>
                     ))}
@@ -575,7 +597,7 @@ export function HomePage() {
                         onClick={() => { hapticImpact(); window.dispatchEvent(new CustomEvent('hasana:toggle-search', { detail: { open: true } })); }}
                         className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-card border border-border hover:border-gold/50 px-3.5 py-2 text-xs font-semibold text-foreground/90 shadow-xs native-press"
                     >
-                        <Search className="w-4 h-4 text-primary" />
+                        <Search className="w-4 h-4 text-primary dark:text-gold" />
                         <span>অনুসন্ধান</span>
                     </button>
                 </div>
@@ -669,7 +691,7 @@ export function HomePage() {
                     {showLocationBanner && (
                         <div className="p-3.5 rounded-2xl bg-card border border-gold/35 shadow-md flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-full bg-primary/10 dark:bg-gold/15 text-primary dark:text-gold flex items-center justify-center shrink-0">
                                     <Navigation className="w-5 h-5" />
                                 </div>
                                 <div className="min-w-0">
@@ -719,7 +741,7 @@ export function HomePage() {
                                     {dailyContent.occasion?.title || new Date().toLocaleDateString('bn-BD', { weekday: 'long' })}
                                 </h2>
                             </div>
-                            <span className="shrink-0 text-xs font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-full tabular-nums">
+                            <span className="shrink-0 text-xs font-bold text-primary dark:text-gold bg-primary/10 dark:bg-gold/15 px-2.5 py-1 rounded-full tabular-nums">
                                 {toBnDigits(amalDoneCount)}/{toBnDigits(amalTotal)}
                             </span>
                         </div>
@@ -753,7 +775,7 @@ export function HomePage() {
                                             className="w-full flex items-start gap-2.5 text-left rounded-xl px-2 py-2 hover:bg-muted/60 transition native-press"
                                         >
                                             {done
-                                                ? <CheckCircle2 className="w-5 h-5 text-primary shrink-0" />
+                                                ? <CheckCircle2 className="w-5 h-5 text-primary dark:text-gold shrink-0" />
                                                 : <Circle className="w-5 h-5 text-muted-foreground/50 shrink-0" />}
                                             <span className={`text-sm leading-relaxed ${done ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
                                                 {item}
@@ -784,7 +806,7 @@ export function HomePage() {
                                     onClick={handleToggleDailyAyahNotif}
                                     className={`w-8 h-8 rounded-full flex items-center justify-center transition native-press ${
                                         dailyAyahNotifActive
-                                            ? 'bg-primary/10 text-primary border border-primary/30'
+                                            ? 'bg-primary/10 dark:bg-gold/15 text-primary dark:text-gold border border-primary/30 dark:border-gold/40'
                                             : 'bg-muted text-foreground/70 hover:bg-muted-foreground/20'
                                     }`}
                                     title={dailyAyahNotifActive ? 'প্রতিদিনের আয়াত নোটিফিকেশন সচল আছে' : 'প্রতিদিনের আয়াত নোটিফিকেশন চালু করুন'}
@@ -802,7 +824,7 @@ export function HomePage() {
                             </div>
                         </div>
 
-                        <p className="font-quran text-2xl md:text-[1.75rem] text-primary mt-5 leading-[2.1] text-center" dir="rtl">
+                        <p className="font-quran text-2xl md:text-[1.75rem] text-primary dark:text-gold mt-5 leading-[2.1] text-center" dir="rtl">
                             {activeVerse.text_ar}
                         </p>
                         <p className="mt-3 text-[15px] md:text-base text-foreground font-medium leading-relaxed text-center">
