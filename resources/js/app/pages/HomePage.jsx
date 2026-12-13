@@ -27,6 +27,7 @@ import { HeroSkyBackdrop, PrayerCardCelestialArc, getCelestialState } from '../c
 import { applyThemeToDom } from '../services/themeService';
 import { Layout } from '../components/Layout';
 import { ShareCardModal } from '../components/ShareCardModal';
+import { LocationPickerModal } from '../components/LocationPickerModal';
 import { SmartSearchInput } from '../components/SmartSearchInput';
 import { hapticImpact, isNative } from '../native';
 import { 
@@ -40,6 +41,8 @@ import {
 } from '../services/prayerNotifications';
 import { 
     getStoredLocation, 
+    getEffectiveTimezoneOffset,
+    syncAutoLocation,
     requestUserLocation, 
     getAccuratePrayerTimes,
     calculateSolarPrayerTimes,
@@ -95,6 +98,7 @@ export function HomePage() {
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [homeQuery, setHomeQuery] = useState('');
     const [previewMinutes, setPreviewMinutes] = useState(null);
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
     // Toggle search card when header search button is clicked or ?search=open in URL
     useEffect(() => {
@@ -150,7 +154,7 @@ export function HomePage() {
     const [locationData, setLocationData] = useState(() => getStoredLocation());
     const [prayerTimes, setPrayerTimes] = useState(() => {
         const loc = getStoredLocation();
-        return calculateSolarPrayerTimes(loc.latitude, loc.longitude);
+        return calculateSolarPrayerTimes(loc.latitude, loc.longitude, new Date(), getEffectiveTimezoneOffset(loc));
     });
     const [locationLoading, setLocationLoading] = useState(false);
 
@@ -209,23 +213,47 @@ export function HomePage() {
         }
     };
 
-    // Auto-prompt location on app install / first visit
+    // Auto-sync location with SIM network / timezone / IP / GPS on launch & stay synced live
     useEffect(() => {
-        // If never prompted, ask for location
+        const onLocationChanged = (e) => {
+            const nextLoc = e?.detail?.location || getStoredLocation();
+            setLocationData(nextLoc);
+            if (e?.detail?.schedule && e.detail.schedule.length === 5) {
+                setPrayerTimes(e.detail.schedule);
+            } else {
+                const effTz = getEffectiveTimezoneOffset(nextLoc);
+                setPrayerTimes(calculateSolarPrayerTimes(nextLoc.latitude, nextLoc.longitude, new Date(), effTz));
+                getAccuratePrayerTimes(nextLoc.latitude, nextLoc.longitude, new Date(), effTz, nextLoc.ianaTimezone).then((sched) => {
+                    if (sched && sched.length === 5) setPrayerTimes(sched);
+                });
+            }
+            if (!nextLoc.isDefault) {
+                setShowLocationBanner(false);
+            }
+        };
+
+        window.addEventListener('hasana-location-changed', onLocationChanged);
+
+        // Prompt GPS on first ever install if never prompted, otherwise silently sync with SIM/network/timezone
         const prompted = localStorage.getItem('hasana-location-prompted');
         if (!prompted && navigator.geolocation) {
             handleDetectLocation(false);
+        } else {
+            syncAutoLocation({ force: false, promptGps: false });
         }
 
         // Fetch accurate prayer times for current location (online + offline fallback)
         const loc = getStoredLocation();
-        getAccuratePrayerTimes(loc.latitude, loc.longitude).then((schedule) => {
+        const effTz = getEffectiveTimezoneOffset(loc);
+        getAccuratePrayerTimes(loc.latitude, loc.longitude, new Date(), effTz, loc.ianaTimezone).then((schedule) => {
             if (schedule && schedule.length === 5) {
                 setPrayerTimes(schedule);
                 localStorage.setItem('hasana-dynamic-prayer-schedule', JSON.stringify(schedule));
                 applyThemeToDom(null, new Date(), schedule);
             }
         });
+
+        return () => window.removeEventListener('hasana-location-changed', onLocationChanged);
     }, []);
 
     useEffect(() => {
@@ -393,9 +421,10 @@ export function HomePage() {
 
     const shortcuts = [
         { to: '/prayer-times', label: 'নামাজের সময়', icon: Sun },
+        { to: '/qibla', label: 'কিবলা কম্পাস', icon: Compass },
         { to: '/tasbih', label: 'তসবিহ', icon: TasbihIcon },
         { to: '/bookmarks', label: 'বুকমার্ক', icon: Heart },
-        { to: '/features', label: 'সকল বৈশিষ্ট্য', icon: Compass },
+        { to: '/features', label: 'সকল বৈশিষ্ট্য', icon: Sparkles },
     ];
 
     return (
@@ -433,10 +462,13 @@ export function HomePage() {
                             )}
                             <button
                                 type="button"
-                                onClick={() => handleDetectLocation(true)}
+                                onClick={() => {
+                                    hapticImpact();
+                                    setIsLocationModalOpen(true);
+                                }}
                                 disabled={locationLoading}
                                 className="inline-flex items-center gap-1 min-w-0 px-3 py-1.5 font-semibold text-gold hover:bg-primary-foreground/10 transition native-press"
-                                title="অবস্থান নির্ণয় করুন"
+                                title="অবস্থান ও নেটওয়ার্ক সেটিংস"
                             >
                                 {locationLoading
                                     ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -909,6 +941,12 @@ export function HomePage() {
                     <ChevronRight className="w-5 h-5 text-gold shrink-0 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
             </section>
+
+            <LocationPickerModal
+                isOpen={isLocationModalOpen}
+                onClose={() => setIsLocationModalOpen(false)}
+                locationData={locationData}
+            />
 
             {shareCardData && (
                 <ShareCardModal

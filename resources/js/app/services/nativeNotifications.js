@@ -6,7 +6,13 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { isNative } from '../native';
-import { getStoredLocation, calculateSolarPrayerTimes, withJumuah, JUMUAH_REMINDER } from './locationService';
+import {
+    getStoredLocation,
+    getAccuratePrayerTimes,
+    calculateSolarPrayerTimes,
+    withJumuah,
+    JUMUAH_REMINDER,
+} from './locationService';
 import { playNotificationSound } from './soundService';
 
 const DAYS_AHEAD = 7;
@@ -288,12 +294,23 @@ export const rescheduleNativeNotifications = async ({ prayerEnabled = true, ayah
             ? await Promise.all(days.map((d) => fetchDailyForDate(localDateKey(d))))
             : [];
 
+        // Resolve accurate schedules using device's clock timezone so local notifications fire at the exact instant
+        const prayerSchedules = prayerEnabled
+            ? await Promise.all(
+                days.map((day) => {
+                    const deviceTz = -(day.getTimezoneOffset() / 60);
+                    return getAccuratePrayerTimes(loc.latitude, loc.longitude, day, deviceTz)
+                        .catch(() => calculateSolarPrayerTimes(loc.latitude, loc.longitude, day, deviceTz));
+                })
+            )
+            : [];
+
         days.forEach((day, dayIndex) => {
             const dateStr = localDateKey(day);
 
             // 1. Prayer times (Fajr, Dhuhr, Asr, Maghrib, Isha)
             if (prayerEnabled) {
-                const schedule = withJumuah(calculateSolarPrayerTimes(loc.latitude, loc.longitude, day), day);
+                const schedule = withJumuah(prayerSchedules[dayIndex] || calculateSolarPrayerTimes(loc.latitude, loc.longitude, day), day);
                 schedule.forEach((prayer, slot) => {
                     if (prefs[prayer.id] === false) return;
                     const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), prayer.startHour, prayer.startMin, 0);

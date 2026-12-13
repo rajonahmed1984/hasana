@@ -1,17 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Moon, Sun, Clock, ShieldCheck, RefreshCw, ExternalLink, Bell, BellRing, BellOff, Check, Send, Sparkles, BookOpen, Volume2 } from 'lucide-react';
+import { Moon, Sun, Clock, ShieldCheck, RefreshCw, ExternalLink, Bell, BellRing, BellOff, Check, Send, Sparkles, BookOpen, Volume2, MapPin, Navigation, Radio } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { PageHero } from '../components/PageHero';
 import { OfflineDownloadsCard } from '../components/OfflineDownloadsCard';
+import { LocationPickerModal, getLocationSourceBadge } from '../components/LocationPickerModal';
 import { hapticImpact } from '../native';
 import { playNotificationSound } from '../services/soundService';
 import { resolveAppearance, setThemeMode, subscribeToTheme } from '../services/themeService';
+import {
+    getLocationMode,
+    getNetworkLocationSignal,
+    getStoredLocation,
+    requestUserLocation,
+    setLocationMode,
+    toBengaliDigits,
+} from '../services/locationService';
 import { 
     isPrayerNotificationEnabled, 
     enablePrayerNotifications, 
     disablePrayerNotifications, 
     sendTestPrayerNotification, 
     getPrayerPreferences, 
+    getDynamicPrayerSchedule,
     savePrayerPreference, 
     PRAYER_SCHEDULE,
     isDailyAyahNotificationEnabled,
@@ -38,6 +48,12 @@ export function SettingsPage() {
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [updateStatusMsg, setUpdateStatusMsg] = useState(null);
     const [installedVer, setInstalledVer] = useState('1.3');
+    const [locationData, setLocationData] = useState(() => getStoredLocation());
+    const [locationMode, setLocationModeState] = useState(() => getLocationMode());
+    const [locationLoading, setLocationLoading] = useState(false);
+    const [locationMsg, setLocationMsg] = useState('');
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+    const [dynamicSchedule, setDynamicSchedule] = useState(() => getDynamicPrayerSchedule());
 
     useEffect(() => {
         const unsubTheme = subscribeToTheme(setThemeState);
@@ -46,8 +62,61 @@ export function SettingsPage() {
         if (isNative()) {
             CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.3')).catch(() => {});
         }
-        return unsubTheme;
+        const onLocChange = (e) => {
+            setLocationData(e?.detail?.location || getStoredLocation());
+            setLocationModeState(getLocationMode());
+            setDynamicSchedule(e?.detail?.schedule || getDynamicPrayerSchedule());
+        };
+        window.addEventListener('hasana-location-changed', onLocChange);
+        return () => {
+            unsubTheme();
+            window.removeEventListener('hasana-location-changed', onLocChange);
+        };
     }, []);
+
+    const handleToggleAutoLocation = async () => {
+        hapticImpact();
+        const nextMode = locationMode === 'auto' ? 'manual' : 'auto';
+        setLocationModeState(nextMode);
+        setLocationMsg('');
+        if (nextMode === 'auto') {
+            setLocationLoading(true);
+            try {
+                const res = await requestUserLocation();
+                if (res.success && res.location) {
+                    setLocationData(res.location);
+                    setDynamicSchedule(res.schedule || getDynamicPrayerSchedule());
+                    setLocationMsg(`SIM নেটওয়ার্ক ও GPS সিঙ্ক সম্পন্ন: ${res.location.cityName}`);
+                } else if (res.error) {
+                    setLocationMsg(res.error);
+                }
+            } finally {
+                setLocationLoading(false);
+            }
+        } else {
+            setLocationMode('manual');
+            setLocationMsg('ম্যানুয়াল মোড চালু আছে — শহর পরিবর্তন করতে নিচে ট্যাপ করুন।');
+        }
+    };
+
+    const handleRefreshLocationNow = async () => {
+        hapticImpact();
+        setLocationLoading(true);
+        setLocationModeState('auto');
+        setLocationMsg('');
+        try {
+            const res = await requestUserLocation();
+            if (res.success && res.location) {
+                setLocationData(res.location);
+                setDynamicSchedule(res.schedule || getDynamicPrayerSchedule());
+                setLocationMsg(`লোকেশন ও নোটিফিকেশন আপডেট হয়েছে: ${res.location.cityName}`);
+            } else {
+                setLocationMsg(res.error || 'লোকেশন আপডেট করা যায়নি।');
+            }
+        } finally {
+            setLocationLoading(false);
+        }
+    };
 
     const handleManualUpdateCheck = async () => {
         hapticImpact();
@@ -241,6 +310,109 @@ export function SettingsPage() {
                     </div>
                 </div>
 
+                {/* Auto Location & SIM/Network Sync Card */}
+                {(() => {
+                    const sourceMeta = getLocationSourceBadge(locationData?.source);
+                    const SourceIcon = sourceMeta.icon;
+                    const netSignal = getNetworkLocationSignal();
+                    const tzOff = locationData?.timezone ?? -(new Date().getTimezoneOffset() / 60);
+                    return (
+                        <div className="rounded-2xl bg-card border-2 border-gold/30 p-5 shadow-sm space-y-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                                        locationMode === 'auto'
+                                            ? 'bg-primary text-gold shadow-xs'
+                                            : 'bg-muted text-muted-foreground'
+                                    }`}>
+                                        <Radio className="w-5 h-5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <h3 className="font-bold text-base">অটো লোকেশন ও SIM নেটওয়ার্ক</h3>
+                                            <span className="inline-flex items-center gap-1 text-[10px] bg-primary/10 text-primary dark:text-gold border border-primary/20 dark:border-gold/30 px-2 py-0.5 rounded-full font-bold">
+                                                <SourceIcon className="w-3 h-3" />
+                                                {sourceMeta.text}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                                            বর্তমান অবস্থান: <span className="font-bold text-foreground">{locationData?.cityName || 'ঢাকা, বাংলাদেশ'}</span> · UTC{tzOff >= 0 ? '+' : ''}{toBengaliDigits(tzOff)}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={handleToggleAutoLocation}
+                                    disabled={locationLoading}
+                                    aria-label="অটো লোকেশন চালু বা বন্ধ"
+                                    className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                                        locationMode === 'auto' ? 'bg-primary' : 'bg-muted'
+                                    }`}
+                                >
+                                    <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                                        locationMode === 'auto' ? 'translate-x-5' : 'translate-x-0'
+                                    }`} />
+                                </button>
+                            </div>
+
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                বিদেশ ভ্রমণ বা সিম/মোবাইল নেটওয়ার্ক ও টাইমজোন পরিবর্তনের সাথে সাথে অ্যাপ স্বয়ংক্রিয়ভাবে লোকেশন, নামাজের সময়সূচী এবং নোটিফিকেশন আপডেট করবে।
+                            </p>
+
+                            {(netSignal.networkOperatorName || netSignal.detectedCountryCode || netSignal.ianaTimezone) && (
+                                <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                                    {netSignal.networkOperatorName && (
+                                        <span className="px-2.5 py-1 rounded-lg bg-muted/60 border border-border">
+                                            SIM নেটওয়ার্ক: {netSignal.networkOperatorName}
+                                        </span>
+                                    )}
+                                    {netSignal.detectedCountryCode && (
+                                        <span className="px-2.5 py-1 rounded-lg bg-muted/60 border border-border">
+                                            দেশ: {netSignal.detectedCountryCode}
+                                        </span>
+                                    )}
+                                    {netSignal.ianaTimezone && (
+                                        <span className="px-2.5 py-1 rounded-lg bg-muted/60 border border-border">
+                                            টাইমজোন: {netSignal.ianaTimezone}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
+                            {locationMsg && (
+                                <div className="text-xs px-3.5 py-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary dark:text-gold font-medium">
+                                    {locationMsg}
+                                </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={handleRefreshLocationNow}
+                                    disabled={locationLoading}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-btn font-bold text-xs transition native-press shadow-xs"
+                                >
+                                    <Navigation className={`w-3.5 h-3.5 ${locationLoading ? 'animate-spin' : ''}`} />
+                                    <span>{locationLoading ? 'আপডেট হচ্ছে...' : 'নেটওয়ার্ক ও GPS আপডেট'}</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        hapticImpact();
+                                        setIsLocationModalOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-muted/60 hover:bg-muted text-foreground font-bold text-xs border border-border transition native-press"
+                                >
+                                    <MapPin className="w-3.5 h-3.5 text-gold" />
+                                    <span>শহর পরিবর্তন</span>
+                                </button>
+                            </div>
+                        </div>
+                    );
+                })()}
+
                 {/* Namaz Notification Setting (Firebase FCM) */}
                 <div className="rounded-2xl bg-card border-2 border-gold/30 p-5 shadow-sm space-y-4">
                     <div className="flex items-center justify-between">
@@ -296,7 +468,7 @@ export function SettingsPage() {
                             কোন কোন নামাজের নোটিফিকেশন পেতে চান নির্বাচন করুন:
                         </p>
                         <div className="grid grid-cols-5 gap-1.5">
-                            {PRAYER_SCHEDULE.map((p) => {
+                            {(dynamicSchedule?.length === 5 ? dynamicSchedule : PRAYER_SCHEDULE).map((p) => {
                                 const active = prayerPrefs[p.id];
                                 return (
                                     <button
@@ -310,7 +482,7 @@ export function SettingsPage() {
                                         }`}
                                     >
                                         <p className="text-xs">{p.name}</p>
-                                        <p className="text-[10px] opacity-80 tabular-nums mt-0.5">{p.displayTime}</p>
+                                        <p className="text-[10px] opacity-80 tabular-nums mt-0.5">{p.start || p.displayTime}</p>
                                     </button>
                                 );
                             })}
@@ -533,6 +705,12 @@ export function SettingsPage() {
                     <p className="pt-1 text-[11px] text-muted-foreground/80">সকল প্রশংসা একমাত্র মহান আল্লাহ রব্বুল আলামীনের জন্য।</p>
                 </div>
             </div>
+
+            <LocationPickerModal
+                isOpen={isLocationModalOpen}
+                onClose={() => setIsLocationModalOpen(false)}
+                locationData={locationData}
+            />
         </Layout>
     );
 }

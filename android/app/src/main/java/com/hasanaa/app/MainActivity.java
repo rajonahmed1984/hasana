@@ -1,7 +1,13 @@
 package com.hasanaa.app;
 
+import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -9,17 +15,31 @@ import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RectShape;
+import android.hardware.GeomagneticField;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.telephony.TelephonyManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
@@ -28,6 +48,8 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import java.util.Locale;
+import java.util.TimeZone;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
 
@@ -45,6 +67,24 @@ public class MainActivity extends BridgeActivity {
     private View splashOverlay;
     private Insets lastSystemBars = Insets.NONE;
     private final Handler splashHandler = new Handler(Looper.getMainLooper());
+    private BroadcastReceiver timezoneReceiver;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean networkMonitoringStarted = false;
+
+    // Native True-North Qibla compass state
+    private SensorManager sensorManager;
+    private SensorEventListener compassListener;
+    private boolean compassRequested = false;
+    private double compassLat = 23.8103;
+    private double compassLng = 90.4125;
+    private float compassDeclination = 0f;
+    private final float[] rotationMatrix = new float[9];
+    private final float[] accelData = new float[3];
+    private final float[] magnetData = new float[3];
+    private boolean hasAccelData = false;
+    private boolean hasMagnetData = false;
+    private int lastCompassAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM;
+    private long lastCompassEmitMs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,6 +149,9 @@ public class MainActivity extends BridgeActivity {
 
         // 6. Re-inject insets whenever a page or SPA route loads
         if (getBridge() != null) {
+            if (getBridge().getWebView() != null) {
+                getBridge().getWebView().addJavascriptInterface(new HasanaNativeBridge(), "HasanaNative");
+            }
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
@@ -122,9 +165,13 @@ public class MainActivity extends BridgeActivity {
                 public void onPageLoaded(WebView view) {
                     super.onPageLoaded(view);
                     forceRefreshInsets();
+                    notifyWebNetworkContextChanged();
                 }
             });
         }
+
+        // 7. Watch timezone & network transitions so travel (e.g. SIM roaming / country switch) updates location automatically
+        startNetworkAndTimezoneWatchers();
     }
 
     @Override
@@ -133,6 +180,24 @@ public class MainActivity extends BridgeActivity {
         // Screen off/on or returning from another app: the system bars may have been reported differently
         // while locked, so push the real insets to the page again.
         forceRefreshInsets();
+        notifyWebNetworkContextChanged();
+        if (compassRequested) {
+            registerCompassSensors();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        unregisterCompassSensors();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroy() {
+        compassRequested = false;
+        unregisterCompassSensors();
+        stopNetworkAndTimezoneWatchers();
+        super.onDestroy();
     }
 
     @Override
@@ -303,5 +368,314 @@ public class MainActivity extends BridgeActivity {
                 webView.evaluateJavascript(js, null);
             }
         });
+    }
+
+    private void startNetworkAndTimezoneWatchers() {
+        if (networkMonitoringStarted) {
+            return;
+        }
+        networkMonitoringStarted = true;
+
+        timezoneReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                notifyWebNetworkContextChanged();
+            }
+        };
+        try {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_TIMEZONE_CHANGED);
+            ContextCompat.registerReceiver(this, timezoneReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        } catch (Exception ignored) {
+            // Safe fallback on OEM ROMs
+        }
+
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                networkCallback = new ConnectivityManager.NetworkCallback() {
+                    @Override
+                    public void onAvailable(@NonNull Network network) {
+                        notifyWebNetworkContextChanged();
+                    }
+
+                    @Override
+                    public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities caps) {
+                        notifyWebNetworkContextChanged();
+                    }
+                };
+                cm.registerDefaultNetworkCallback(networkCallback);
+            }
+        } catch (Exception ignored) {
+            // Ignore if network callback unsupported
+        }
+    }
+
+    private void stopNetworkAndTimezoneWatchers() {
+        if (timezoneReceiver != null) {
+            try {
+                unregisterReceiver(timezoneReceiver);
+            } catch (Exception ignored) {}
+            timezoneReceiver = null;
+        }
+        if (networkCallback != null) {
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) {
+                    cm.unregisterNetworkCallback(networkCallback);
+                }
+            } catch (Exception ignored) {}
+            networkCallback = null;
+        }
+        networkMonitoringStarted = false;
+    }
+
+    private void notifyWebNetworkContextChanged() {
+        final String payloadJson = buildNetworkContextJson();
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                String js = "window.dispatchEvent(new CustomEvent('hasana-native-network-changed', { detail: " + payloadJson + " }));";
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private String buildNetworkContextJson() {
+        JSONObject obj = new JSONObject();
+        try {
+            String networkCountryIso = "";
+            String simCountryIso = "";
+            String networkOperator = "";
+            String networkOperatorName = "";
+
+            TelephonyManager tm = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm != null) {
+                try {
+                    String iso = tm.getNetworkCountryIso();
+                    if (iso != null) networkCountryIso = iso.trim().toLowerCase(Locale.US);
+                } catch (Exception ignored) {}
+
+                // Multi-SIM Android 11+: inspect slots 0 and 1 if primary network ISO is empty
+                if (networkCountryIso.isEmpty() && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    for (int slot = 0; slot <= 1; slot++) {
+                        try {
+                            String slotIso = tm.getNetworkCountryIso(slot);
+                            if (slotIso != null && !slotIso.trim().isEmpty()) {
+                                networkCountryIso = slotIso.trim().toLowerCase(Locale.US);
+                                break;
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }
+
+                try {
+                    String simIso = tm.getSimCountryIso();
+                    if (simIso != null) simCountryIso = simIso.trim().toLowerCase(Locale.US);
+                } catch (Exception ignored) {}
+
+                try {
+                    String op = tm.getNetworkOperator();
+                    if (op != null) networkOperator = op.trim();
+                } catch (Exception ignored) {}
+
+                try {
+                    String opName = tm.getNetworkOperatorName();
+                    if (opName != null) networkOperatorName = opName.trim();
+                } catch (Exception ignored) {}
+            }
+
+            TimeZone tz = TimeZone.getDefault();
+            String ianaTimezone = tz.getID();
+            int offsetMinutes = tz.getOffset(System.currentTimeMillis()) / 60000;
+
+            boolean hasNetwork = false;
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null && cm.getActiveNetwork() != null) {
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                    hasNetwork = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                }
+            } catch (Exception ignored) {}
+
+            boolean hasLocationPermission =
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+
+            obj.put("networkCountryIso", networkCountryIso);
+            obj.put("simCountryIso", simCountryIso);
+            obj.put("networkOperator", networkOperator);
+            obj.put("networkOperatorName", networkOperatorName);
+            obj.put("ianaTimezone", ianaTimezone);
+            obj.put("offsetMinutes", offsetMinutes);
+            obj.put("hasNetwork", hasNetwork);
+            obj.put("hasLocationPermission", hasLocationPermission);
+
+            if (hasLocationPermission) {
+                try {
+                    LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                    if (lm != null) {
+                        Location best = null;
+                        for (String provider : new String[] {
+                            LocationManager.GPS_PROVIDER,
+                            LocationManager.NETWORK_PROVIDER,
+                            LocationManager.PASSIVE_PROVIDER
+                        }) {
+                            try {
+                                Location loc = lm.getLastKnownLocation(provider);
+                                if (loc != null && (best == null || loc.getTime() > best.getTime())) {
+                                    best = loc;
+                                }
+                            } catch (SecurityException | IllegalArgumentException ignored) {}
+                        }
+                        if (best != null) {
+                            obj.put("lastKnownLat", best.getLatitude());
+                            obj.put("lastKnownLng", best.getLongitude());
+                            obj.put("lastKnownAccuracy", best.getAccuracy());
+                            obj.put("lastKnownTime", best.getTime());
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return obj.toString();
+    }
+
+    private void registerCompassSensors() {
+        if (sensorManager == null) {
+            sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        }
+        if (sensorManager == null) {
+            return;
+        }
+        unregisterCompassSensors();
+
+        try {
+            GeomagneticField geoField = new GeomagneticField(
+                (float) compassLat,
+                (float) compassLng,
+                0f,
+                System.currentTimeMillis()
+            );
+            compassDeclination = geoField.getDeclination();
+        } catch (Exception ignored) {
+            compassDeclination = 0f;
+        }
+
+        Sensor rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        Sensor accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        Sensor magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+
+        if (rotSensor == null && (accelSensor == null || magSensor == null)) {
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('hasana-native-compass', { detail: { available: false } }));",
+                        null
+                    );
+                }
+            });
+            return;
+        }
+
+        compassListener = new SensorEventListener() {
+            @Override
+            public void onSensorChanged(SensorEvent event) {
+                boolean ready = false;
+                if (event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
+                    ready = true;
+                } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+                    System.arraycopy(event.values, 0, accelData, 0, Math.min(3, event.values.length));
+                    hasAccelData = true;
+                    if (hasMagnetData) {
+                        ready = SensorManager.getRotationMatrix(rotationMatrix, null, accelData, magnetData);
+                    }
+                } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
+                    System.arraycopy(event.values, 0, magnetData, 0, Math.min(3, event.values.length));
+                    hasMagnetData = true;
+                    if (hasAccelData) {
+                        ready = SensorManager.getRotationMatrix(rotationMatrix, null, accelData, magnetData);
+                    }
+                }
+
+                if (!ready) {
+                    return;
+                }
+
+                long now = System.currentTimeMillis();
+                if (now - lastCompassEmitMs < 33L) {
+                    return;
+                }
+                lastCompassEmitMs = now;
+
+                // Tilt-compensated projection: works smoothly both flat on a table and tilted at a comfortable reading angle.
+                double magDeg;
+                boolean isFlat = Math.abs(rotationMatrix[8]) > 0.35f;
+                if (isFlat) {
+                    magDeg = Math.toDegrees(Math.atan2(rotationMatrix[1], rotationMatrix[4]));
+                } else {
+                    magDeg = Math.toDegrees(Math.atan2(-rotationMatrix[2], -rotationMatrix[5]));
+                }
+                double magneticHeading = (magDeg + 360.0) % 360.0;
+                double trueHeading = (magneticHeading + compassDeclination + 360.0) % 360.0;
+
+                String js = String.format(
+                    Locale.US,
+                    "window.dispatchEvent(new CustomEvent('hasana-native-compass', { detail: { available: true, heading: %.2f, magneticHeading: %.2f, declination: %.2f, accuracy: %d } }));",
+                    trueHeading,
+                    magneticHeading,
+                    compassDeclination,
+                    lastCompassAccuracy
+                );
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(js, null);
+                }
+            }
+
+            @Override
+            public void onAccuracyChanged(Sensor sensor, int accuracy) {
+                if (sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD || sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+                    lastCompassAccuracy = accuracy;
+                }
+            }
+        };
+
+        if (rotSensor != null) {
+            sensorManager.registerListener(compassListener, rotSensor, SensorManager.SENSOR_DELAY_UI);
+        } else {
+            sensorManager.registerListener(compassListener, accelSensor, SensorManager.SENSOR_DELAY_UI);
+            sensorManager.registerListener(compassListener, magSensor, SensorManager.SENSOR_DELAY_UI);
+        }
+    }
+
+    private void unregisterCompassSensors() {
+        if (sensorManager != null && compassListener != null) {
+            try {
+                sensorManager.unregisterListener(compassListener);
+            } catch (Exception ignored) {}
+            compassListener = null;
+        }
+        hasAccelData = false;
+        hasMagnetData = false;
+    }
+
+    private final class HasanaNativeBridge {
+        @JavascriptInterface
+        public String getNetworkContext() {
+            return buildNetworkContextJson();
+        }
+
+        @JavascriptInterface
+        public void startCompass(double lat, double lng) {
+            compassLat = lat;
+            compassLng = lng;
+            compassRequested = true;
+            runOnUiThread(() -> registerCompassSensors());
+        }
+
+        @JavascriptInterface
+        public void stopCompass() {
+            compassRequested = false;
+            runOnUiThread(() -> unregisterCompassSensors());
+        }
     }
 }

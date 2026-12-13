@@ -1,4 +1,9 @@
-import { calculateSolarPrayerTimes, getStoredLocation } from './locationService';
+import {
+    calculateSolarPrayerTimes,
+    getEffectiveTimezoneOffset,
+    getStoredLocation,
+    localDateString,
+} from './locationService';
 import { getCelestialState } from '../components/HeroCelestialSky';
 
 export const THEME_STORAGE_KEY = 'hasana-theme-mode';
@@ -19,19 +24,28 @@ export function getThemeMode() {
 }
 
 function getCurrentPrayerSchedule() {
+    const now = new Date();
+    const loc = getStoredLocation();
+    const effTz = getEffectiveTimezoneOffset(loc, now);
     try {
+        const metaRaw = localStorage.getItem('hasana-dynamic-prayer-meta');
         const cached = localStorage.getItem('hasana-dynamic-prayer-schedule');
-        if (cached) {
+        if (metaRaw && cached) {
+            const meta = JSON.parse(metaRaw);
             const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed) && parsed.length === 5 && parsed[0]?.endHour != null) {
+            const matchesLoc =
+                Math.abs((meta.lat ?? 0) - Number(loc.latitude.toFixed(3))) < 0.05 &&
+                Math.abs((meta.lng ?? 0) - Number(loc.longitude.toFixed(3))) < 0.05 &&
+                meta.tz === effTz &&
+                meta.date === localDateString(now);
+            if (matchesLoc && Array.isArray(parsed) && parsed.length === 5 && parsed[0]?.endHour != null) {
                 return parsed;
             }
         }
     } catch {
         // fall back to offline solar calculation
     }
-    const loc = getStoredLocation();
-    return calculateSolarPrayerTimes(loc.latitude, loc.longitude);
+    return calculateSolarPrayerTimes(loc.latitude, loc.longitude, now, effTz);
 }
 
 export function resolveAppearance(mode = getThemeMode(), now = new Date(), schedule = null) {

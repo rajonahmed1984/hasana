@@ -29,6 +29,7 @@ Route::prefix('api')->name('api.')->middleware(['throttle:60,1,api'])->group(fun
     Route::post('/notifications/register-token', [ApiNotificationController::class, 'registerToken'])->name('notifications.register');
     Route::get('/notifications/prayer-schedule', [ApiNotificationController::class, 'getPrayerSchedule'])->name('notifications.schedule');
     Route::get('/notifications/daily-ayah', [ApiNotificationController::class, 'getDailyAyah'])->name('notifications.daily_ayah');
+    Route::get('/location/detect', [ApiNotificationController::class, 'detectLocation'])->name('location.detect');
     Route::get('/surahs', [ApiSurahController::class, 'index'])->name('hasana.surahs.index');
     Route::get('/surahs/{surah:slug}', [ApiSurahController::class, 'show'])->name('hasana.surahs.show');
     Route::get('/hadith/categories', [ApiHadithController::class, 'categories'])->name('hasana.hadiths.categories');
@@ -64,6 +65,8 @@ Route::view('/explore', 'spa')->name('hasana.explore');
 Route::view('/prayer-times', 'spa')->name('hasana.prayer_times');
 Route::view('/namaz-times', 'spa');
 Route::view('/prayer', 'spa');
+Route::view('/qibla', 'spa')->name('hasana.qibla');
+Route::view('/qibla-direction', 'spa');
 Route::view('/tasbih', 'spa')->name('hasana.tasbih');
 Route::view('/tasbeeh', 'spa');
 Route::view('/features', 'spa')->name('hasana.features');

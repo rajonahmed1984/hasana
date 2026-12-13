@@ -25,9 +25,12 @@ import {
     BookOpen
 } from 'lucide-react';
 import { Layout } from '../components/Layout';
+import { LocationPickerModal } from '../components/LocationPickerModal';
 import { hapticImpact, isNative } from '../native';
 import { 
     getStoredLocation, 
+    getEffectiveTimezoneOffset,
+    syncAutoLocation,
     requestUserLocation, 
     getAccuratePrayerTimes,
     calculateSolarPrayerTimes,
@@ -83,9 +86,10 @@ export function PrayerTimesPage() {
     const [locationData, setLocationData] = useState(() => getStoredLocation());
     const [prayerTimes, setPrayerTimes] = useState(() => {
         const loc = getStoredLocation();
-        return calculateSolarPrayerTimes(loc.latitude, loc.longitude);
+        return calculateSolarPrayerTimes(loc.latitude, loc.longitude, new Date(), getEffectiveTimezoneOffset(loc));
     });
     const [locationLoading, setLocationLoading] = useState(false);
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
     const [notifActive, setNotifActive] = useState(() => isPrayerNotificationEnabled());
     const [copiedShare, setCopiedShare] = useState(false);
 
@@ -127,14 +131,34 @@ export function PrayerTimesPage() {
         return -1;
     }, [prayerTimes, nowTime]);
 
-    // Refresh prayer schedule on mount from online/offline cache
+    // Refresh prayer schedule on mount & stay synced with SIM network / timezone / GPS changes
     useEffect(() => {
+        const onLocationChanged = (e) => {
+            const nextLoc = e?.detail?.location || getStoredLocation();
+            setLocationData(nextLoc);
+            if (e?.detail?.schedule && e.detail.schedule.length === 5) {
+                setPrayerTimes(e.detail.schedule);
+            } else {
+                const effTz = getEffectiveTimezoneOffset(nextLoc);
+                setPrayerTimes(calculateSolarPrayerTimes(nextLoc.latitude, nextLoc.longitude, new Date(), effTz));
+                getAccuratePrayerTimes(nextLoc.latitude, nextLoc.longitude, new Date(), effTz, nextLoc.ianaTimezone).then((sched) => {
+                    if (sched && sched.length === 5) setPrayerTimes(sched);
+                });
+            }
+        };
+
+        window.addEventListener('hasana-location-changed', onLocationChanged);
+        syncAutoLocation({ force: false, promptGps: false });
+
         const loc = getStoredLocation();
-        getAccuratePrayerTimes(loc.latitude, loc.longitude).then((schedule) => {
+        const effTz = getEffectiveTimezoneOffset(loc);
+        getAccuratePrayerTimes(loc.latitude, loc.longitude, new Date(), effTz, loc.ianaTimezone).then((schedule) => {
             if (schedule && schedule.length === 5) {
                 setPrayerTimes(schedule);
             }
         });
+
+        return () => window.removeEventListener('hasana-location-changed', onLocationChanged);
     }, []);
 
     // Handle GPS auto-detect location
@@ -367,6 +391,15 @@ export function PrayerTimesPage() {
                     </button>
 
                     <div className="flex items-center gap-2">
+                        <Link
+                            to="/qibla"
+                            onClick={() => hapticImpact()}
+                            title="কিবলা দিকনির্দেশনা দেখুন"
+                            className="px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold text-xs font-semibold flex items-center gap-1.5 transition native-press"
+                        >
+                            <Compass className="w-4 h-4" />
+                            <span className="text-[11px]">কিবলা</span>
+                        </Link>
                         <button
                             type="button"
                             onClick={handleShareSchedule}
@@ -407,12 +440,15 @@ export function PrayerTimesPage() {
 
                     {/* Location & Real-time Info Pill */}
                     <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-black/35 backdrop-blur-md border border-gold/30 rounded-2xl px-3.5 py-2 text-xs">
-                        {/* Location with GPS detect */}
+                        {/* Location & Auto SIM/GPS modal trigger */}
                         <button
                             type="button"
-                            onClick={handleDetectLocation}
+                            onClick={() => {
+                                hapticImpact();
+                                setIsLocationModalOpen(true);
+                            }}
                             disabled={locationLoading}
-                            title="জিপিএস লোকেশন রিফ্রেশ করতে ক্লিক করুন"
+                            title="অবস্থান ও SIM নেটওয়ার্ক সেটিংস পরিবর্তন করুন"
                             className="inline-flex items-center gap-1.5 text-emerald-200 hover:text-gold transition native-press"
                         >
                             {locationLoading ? (
@@ -674,6 +710,12 @@ export function PrayerTimesPage() {
                     </p>
                 </div>
             </main>
+
+            <LocationPickerModal
+                isOpen={isLocationModalOpen}
+                onClose={() => setIsLocationModalOpen(false)}
+                locationData={locationData}
+            />
         </Layout>
     );
 }

@@ -11,6 +11,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { AboutPage } from './pages/AboutPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { PrayerTimesPage } from './pages/PrayerTimesPage';
+import { QiblaPage } from './pages/QiblaPage';
 import { TasbihPage } from './pages/TasbihPage';
 import { FeaturesPage } from './pages/FeaturesPage';
 import { NotificationPage } from './pages/NotificationPage';
@@ -95,6 +96,8 @@ export function App() {
             <Route path="/prayer-times" element={<PrayerTimesPage />} />
             <Route path="/namaz-times" element={<PrayerTimesPage />} />
             <Route path="/prayer" element={<PrayerTimesPage />} />
+            <Route path="/qibla" element={<QiblaPage />} />
+            <Route path="/qibla-direction" element={<QiblaPage />} />
             <Route path="/tasbih" element={<TasbihPage />} />
             <Route path="/tasbeeh" element={<TasbihPage />} />
             <Route path="/features" element={<FeaturesPage />} />

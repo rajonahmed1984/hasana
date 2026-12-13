@@ -4,7 +4,15 @@
 import { App as CapApp } from '@capacitor/app';
 import { requestNotificationPermission } from './firebase';
 import { isNative } from '../native';
-import { getStoredLocation, calculateSolarPrayerTimes, withJumuah } from './locationService';
+import {
+    getStoredLocation,
+    getEffectiveTimezoneOffset,
+    calculateSolarPrayerTimes,
+    localDateString,
+    syncAutoLocation,
+    withJumuah,
+} from './locationService';
+import { applyThemeToDom } from './themeService';
 import { syncDeviceWithBackend, savePushToken } from './deviceRegistration';
 import { playNotificationSound } from './soundService';
 import {
@@ -71,14 +79,26 @@ export const PRAYER_SCHEDULE = [
 ];
 
 /**
- * Get dynamic prayer schedule for current user GPS location
+ * Get dynamic prayer schedule for current user location & timezone.
+ * Validates metadata against location/timezone/date so traveling never serves stale city times.
  */
-export const getDynamicPrayerSchedule = () => {
+export const getDynamicPrayerSchedule = (date = new Date()) => {
+    const loc = getStoredLocation();
+    const effTz = getEffectiveTimezoneOffset(loc, date);
+    const todayStr = localDateString(date);
+
     try {
+        const metaRaw = localStorage.getItem('hasana-dynamic-prayer-meta');
         const cached = localStorage.getItem('hasana-dynamic-prayer-schedule');
-        if (cached) {
+        if (metaRaw && cached) {
+            const meta = JSON.parse(metaRaw);
             const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed) && parsed.length === 5) {
+            const matches =
+                Math.abs((meta.lat ?? 0) - Number(loc.latitude.toFixed(3))) < 0.05 &&
+                Math.abs((meta.lng ?? 0) - Number(loc.longitude.toFixed(3))) < 0.05 &&
+                meta.tz === effTz &&
+                meta.date === todayStr;
+            if (matches && Array.isArray(parsed) && parsed.length === 5) {
                 return parsed;
             }
         }
@@ -86,9 +106,7 @@ export const getDynamicPrayerSchedule = () => {
         // Fallback
     }
 
-    // Calculate dynamically from stored location
-    const loc = getStoredLocation();
-    const dynamic = calculateSolarPrayerTimes(loc.latitude, loc.longitude);
+    const dynamic = calculateSolarPrayerTimes(loc.latitude, loc.longitude, date, effTz);
     return dynamic || PRAYER_SCHEDULE;
 };
 
@@ -155,6 +173,7 @@ export const refreshNotifications = async () => {
         latitude: loc.latitude,
         longitude: loc.longitude,
         city_name: loc.cityName,
+        timezone: loc.ianaTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Dhaka',
     });
 };
 
@@ -461,16 +480,55 @@ export const checkPrayerTimeAndNotify = () => {
 
 let schedulerInterval = null;
 let schedulerStarted = false;
+let lastObservedTimezone = '';
+
+const getBrowserTimezone = () => {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+        return '';
+    }
+};
 
 /**
- * Start notifications at app launch.
- * - Native app: schedule the next 7 days of local notifications (refreshed on every resume / location change).
- * - Web: server push delivers them in the background; this in-page checker covers the open tab.
+ * Start notifications & automatic SIM/Network/Timezone location sync at app launch.
+ * - Native app: checks SIM/network/timezone/GPS on start & resume, then schedules 7 days locally.
+ * - Web: server push + in-page checker synced to auto location & timezone.
  * @param {(url: string) => void} navigate
  */
 export const initPrayerScheduler = async (navigate = () => {}) => {
     if (typeof window === 'undefined' || schedulerStarted) return;
     schedulerStarted = true;
+    lastObservedTimezone = getBrowserTimezone();
+
+    const handleNetworkOrResumeSync = async (force = false) => {
+        try {
+            await syncAutoLocation({ force, promptGps: false });
+        } catch (err) {
+            console.warn('[PrayerScheduler] Auto location sync error:', err);
+        }
+        await refreshNotifications();
+    };
+
+    // Listen to location & Android native SIM/network/timezone events first
+    window.addEventListener('hasana-location-changed', (e) => {
+        applyThemeToDom(null, new Date(), e?.detail?.schedule || null);
+        refreshNotifications();
+    });
+    window.addEventListener('hasana-native-network-changed', () => {
+        handleNetworkOrResumeSync(false);
+    });
+    window.addEventListener('online', () => {
+        handleNetworkOrResumeSync(false);
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            handleNetworkOrResumeSync(false);
+        }
+    });
+
+    // Run initial automatic SIM/network/timezone/IP/silent-GPS check right at app launch
+    await syncAutoLocation({ force: false, promptGps: false }).catch(() => {});
 
     if (isNative()) {
         initNativeNotificationListeners(navigate, (token) => {
@@ -478,7 +536,9 @@ export const initPrayerScheduler = async (navigate = () => {}) => {
             refreshNotifications();
         });
 
-        CapApp.addListener('resume', () => refreshNotifications());
+        CapApp.addListener('resume', () => {
+            handleNetworkOrResumeSync(false);
+        });
 
         // On first native app launch: if permission is not yet asked, auto-request it
         // so notifications are enabled right away out-of-the-box
@@ -499,9 +559,14 @@ export const initPrayerScheduler = async (navigate = () => {}) => {
             clearInterval(schedulerInterval);
         }
         checkPrayerTimeAndNotify();
-        schedulerInterval = setInterval(checkPrayerTimeAndNotify, 30000);
+        schedulerInterval = setInterval(() => {
+            const currentTz = getBrowserTimezone();
+            if (currentTz && lastObservedTimezone && currentTz !== lastObservedTimezone) {
+                lastObservedTimezone = currentTz;
+                handleNetworkOrResumeSync(true);
+            }
+            checkPrayerTimeAndNotify();
+        }, 30000);
         refreshNotifications();
     }
-
-    window.addEventListener('hasana-location-changed', () => refreshNotifications());
 };

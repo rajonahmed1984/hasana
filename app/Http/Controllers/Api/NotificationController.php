@@ -9,6 +9,7 @@ use App\Services\IslamicDay;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class NotificationController extends Controller
@@ -136,5 +137,146 @@ class NotificationController extends Controller
             // Islamic day: occasion, hadith of the day and today's amal
             ...IslamicDay::forDate($date),
         ]);
+    }
+
+    /**
+     * Detect user's city/country/coordinates via server-side IP GeoIP or reverse-geocode,
+     * ensuring reliable resolution even inside regions where client-side third-party lookups fail.
+     */
+    public function detectLocation(Request $request): JsonResponse
+    {
+        $lat = $request->query('lat');
+        $lng = $request->query('lng');
+
+        if (is_numeric($lat) && is_numeric($lng)) {
+            $latF = max(-90, min(90, (float) $lat));
+            $lngF = max(-180, min(180, (float) $lng));
+
+            try {
+                $res = Http::timeout(3)->get('https://api.bigdatacloud.net/data/reverse-geocode-client', [
+                    'latitude' => $latF,
+                    'longitude' => $lngF,
+                    'localityLanguage' => 'bn',
+                ]);
+                if ($res->successful()) {
+                    $data = $res->json();
+                    $city = $data['city'] ?? $data['locality'] ?? $data['principalSubdivision'] ?? '';
+                    $country = $data['countryName'] ?? '';
+                    $countryCode = strtoupper((string) ($data['countryCode'] ?? ''));
+
+                    return response()->json([
+                        'success' => true,
+                        'city' => $city,
+                        'country' => $country,
+                        'country_code' => $countryCode,
+                        'latitude' => $latF,
+                        'longitude' => $lngF,
+                        'source' => 'reverse-geocode',
+                    ])->header('Cache-Control', 'no-store');
+                }
+            } catch (\Throwable) {
+                // Fall through cleanly
+            }
+
+            return response()->json(['success' => false])->header('Cache-Control', 'no-store');
+        }
+
+        $clientIp = $this->resolvePublicClientIp($request);
+        if (! $clientIp) {
+            return response()->json(['success' => false, 'reason' => 'private_ip'])->header('Cache-Control', 'no-store');
+        }
+
+        // Provider 1: ipwho.is (HTTPS, zero key, global + China accurate)
+        try {
+            $res = Http::timeout(3)->get("https://ipwho.is/{$clientIp}");
+            if ($res->successful()) {
+                $data = $res->json();
+                if (! empty($data['success']) && isset($data['latitude'], $data['longitude'])) {
+                    return response()->json([
+                        'success' => true,
+                        'city' => $data['city'] ?? $data['region'] ?? '',
+                        'country' => $data['country'] ?? '',
+                        'country_code' => strtoupper((string) ($data['country_code'] ?? '')),
+                        'latitude' => (float) $data['latitude'],
+                        'longitude' => (float) $data['longitude'],
+                        'timezone' => $data['timezone']['id'] ?? null,
+                        'source' => 'ip-geo',
+                    ])->header('Cache-Control', 'no-store');
+                }
+            }
+        } catch (\Throwable) {}
+
+        // Provider 2: ip-api.com (server-side HTTP allowed, fast)
+        try {
+            $res = Http::timeout(3)->get("http://ip-api.com/json/{$clientIp}?fields=status,country,countryCode,regionName,city,lat,lon,timezone");
+            if ($res->successful()) {
+                $data = $res->json();
+                if (($data['status'] ?? '') === 'success' && isset($data['lat'], $data['lon'])) {
+                    return response()->json([
+                        'success' => true,
+                        'city' => $data['city'] ?? $data['regionName'] ?? '',
+                        'country' => $data['country'] ?? '',
+                        'country_code' => strtoupper((string) ($data['countryCode'] ?? '')),
+                        'latitude' => (float) $data['lat'],
+                        'longitude' => (float) $data['lon'],
+                        'timezone' => $data['timezone'] ?? null,
+                        'source' => 'ip-geo',
+                    ])->header('Cache-Control', 'no-store');
+                }
+            }
+        } catch (\Throwable) {}
+
+        // Provider 3: get.geojs.io
+        try {
+            $res = Http::timeout(3)->get("https://get.geojs.io/v1/ip/geo/{$clientIp}.json");
+            if ($res->successful()) {
+                $data = $res->json();
+                if (isset($data['latitude'], $data['longitude'])) {
+                    return response()->json([
+                        'success' => true,
+                        'city' => $data['city'] ?? $data['region'] ?? '',
+                        'country' => $data['country'] ?? '',
+                        'country_code' => strtoupper((string) ($data['country_code'] ?? '')),
+                        'latitude' => (float) $data['latitude'],
+                        'longitude' => (float) $data['longitude'],
+                        'timezone' => $data['timezone'] ?? null,
+                        'source' => 'ip-geo',
+                    ])->header('Cache-Control', 'no-store');
+                }
+            }
+        } catch (\Throwable) {}
+
+        return response()->json(['success' => false])->header('Cache-Control', 'no-store');
+    }
+
+    private function resolvePublicClientIp(Request $request): ?string
+    {
+        $candidates = [];
+        foreach (['CF-Connecting-IP', 'True-Client-IP', 'X-Real-IP'] as $header) {
+            $val = trim((string) $request->header($header, ''));
+            if ($val !== '') {
+                $candidates[] = $val;
+            }
+        }
+        $xff = (string) $request->header('X-Forwarded-For', '');
+        if ($xff !== '') {
+            foreach (explode(',', $xff) as $part) {
+                $part = trim($part);
+                if ($part !== '') {
+                    $candidates[] = $part;
+                }
+            }
+        }
+        if ($request->ip()) {
+            $candidates[] = $request->ip();
+        }
+
+        foreach ($candidates as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return $ip;
+            }
+        }
+
+        return null;
     }
 }

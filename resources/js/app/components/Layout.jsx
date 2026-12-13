@@ -17,7 +17,8 @@ import {
     WifiOff,
     Search,
     Clock,
-    Sparkles
+    Sparkles,
+    Compass
 } from 'lucide-react';
 import { DuaHandsIcon, KaabaIcon, TasbihIcon } from './IslamicIcons';
 import { hapticImpact, isNative } from '../native';
@@ -340,6 +341,14 @@ export function Layout({ children }) {
                             >
                                 <Clock className="w-5 h-5 text-primary" />
                                 <span>নামাজের সময়সূচী</span>
+                            </Link>
+                            <Link
+                                to="/qibla"
+                                onClick={() => setSidebarOpen(false)}
+                                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-muted font-medium text-sm transition"
+                            >
+                                <Compass className="w-5 h-5 text-primary" />
+                                <span>কিবলা কম্পাস</span>
                             </Link>
                             <Link
                                 to="/tasbih"
