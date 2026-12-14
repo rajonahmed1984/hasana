@@ -89,13 +89,20 @@ export function QiblaPage() {
     );
 
     const pushHeadingSample = (rawDeg, { alpha = 0.24, source = 'web' } = {}) => {
-        const nextSmooth = smoothAngle(smoothedRef.current, rawDeg, alpha);
-        const prevWrapped = smoothedRef.current ?? nextSmooth;
-        const delta = shortestAngleDiff(prevWrapped, nextSmooth);
-        smoothedRef.current = nextSmooth;
-        continuousRef.current += delta;
-        setDisplayHeading(nextSmooth);
-        setContinuousHeading(continuousRef.current);
+        if (smoothedRef.current == null) {
+            const init = normalizeDeg(rawDeg);
+            smoothedRef.current = init;
+            continuousRef.current = init;
+            setDisplayHeading(init);
+            setContinuousHeading(init);
+        } else {
+            const nextSmooth = smoothAngle(smoothedRef.current, rawDeg, alpha);
+            const delta = shortestAngleDiff(smoothedRef.current, nextSmooth);
+            smoothedRef.current = nextSmooth;
+            continuousRef.current += delta;
+            setDisplayHeading(nextSmooth);
+            setContinuousHeading(continuousRef.current);
+        }
         setSensorStatus('active');
         if (source) setSensorSource(source);
     };
@@ -462,17 +469,53 @@ export function QiblaPage() {
                                     />
                                 </g>
 
-                                {/* North Arrow */}
-                                <text x="100" y="25" textAnchor="middle" fill="#fca5a5" fontSize="9.5" fontWeight="bold">
+                                {/* Upright Cardinal Labels (counter-rotated around their centers) */}
+                                <text
+                                    x="100"
+                                    y="22"
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    fill="#fca5a5"
+                                    fontSize="9.5"
+                                    fontWeight="bold"
+                                    transform={`rotate(${-dialRotationDeg} 100 22)`}
+                                >
                                     উ
                                 </text>
-                                <text x="176" y="103.5" textAnchor="middle" fill="#d1fae5" fontSize="8.5" fontWeight="bold">
+                                <text
+                                    x="176"
+                                    y="100"
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    fill="#d1fae5"
+                                    fontSize="8.5"
+                                    fontWeight="bold"
+                                    transform={`rotate(${-dialRotationDeg} 176 100)`}
+                                >
                                     পূ
                                 </text>
-                                <text x="100" y="182" textAnchor="middle" fill="#d1fae5" fontSize="8.5" fontWeight="bold">
+                                <text
+                                    x="100"
+                                    y="178"
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    fill="#d1fae5"
+                                    fontSize="8.5"
+                                    fontWeight="bold"
+                                    transform={`rotate(${-dialRotationDeg} 100 178)`}
+                                >
                                     দ
                                 </text>
-                                <text x="24" y="103.5" textAnchor="middle" fill="#d1fae5" fontSize="8.5" fontWeight="bold">
+                                <text
+                                    x="24"
+                                    y="100"
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    fill="#d1fae5"
+                                    fontSize="8.5"
+                                    fontWeight="bold"
+                                    transform={`rotate(${-dialRotationDeg} 24 100)`}
+                                >
                                     প
                                 </text>
                             </svg>

@@ -38,6 +38,9 @@ import android.webkit.WebView;
 import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -47,6 +50,14 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
+import com.google.android.play.core.appupdate.AppUpdateInfo;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.InstallStateUpdatedListener;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.InstallStatus;
+import com.google.android.play.core.install.model.UpdateAvailability;
 import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONObject;
@@ -86,11 +97,18 @@ public class MainActivity extends BridgeActivity {
     private int lastCompassAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM;
     private long lastCompassEmitMs = 0L;
 
+    // Google Play In-App Updates state
+    private AppUpdateManager appUpdateManager;
+    private ActivityResultLauncher<IntentSenderRequest> inAppUpdateLauncher;
+    private InstallStateUpdatedListener inAppUpdateListener;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // 0. System launch splash is only a plain background (see styles.xml); dismiss it on the first frame
         //    and show the full Hasana splash below instead.
         SplashScreen.installSplashScreen(this);
+
+        initInAppUpdateSupport();
 
         super.onCreate(savedInstanceState);
 
@@ -184,6 +202,7 @@ public class MainActivity extends BridgeActivity {
         if (compassRequested) {
             registerCompassSensors();
         }
+        checkPendingInAppUpdateOnResume();
     }
 
     @Override
@@ -197,6 +216,11 @@ public class MainActivity extends BridgeActivity {
         compassRequested = false;
         unregisterCompassSensors();
         stopNetworkAndTimezoneWatchers();
+        if (appUpdateManager != null && inAppUpdateListener != null) {
+            try {
+                appUpdateManager.unregisterListener(inAppUpdateListener);
+            } catch (Exception ignored) {}
+        }
         super.onDestroy();
     }
 
@@ -658,6 +682,93 @@ public class MainActivity extends BridgeActivity {
         hasMagnetData = false;
     }
 
+    private void initInAppUpdateSupport() {
+        inAppUpdateLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartIntentSenderForResult(),
+            result -> {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("event", "flowResult");
+                    obj.put("resultCode", result.getResultCode());
+                    emitInAppUpdateEvent(obj);
+                } catch (Exception ignored) {}
+            }
+        );
+
+        try {
+            appUpdateManager = AppUpdateManagerFactory.create(this);
+            inAppUpdateListener = state -> {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("event", "installState");
+                    obj.put("status", state.installStatus());
+                    obj.put("bytesDownloaded", state.bytesDownloaded());
+                    obj.put("totalBytesToDownload", state.totalBytesToDownload());
+                    obj.put("errorCode", state.installErrorCode());
+                    emitInAppUpdateEvent(obj);
+                } catch (Exception ignored) {}
+            };
+            appUpdateManager.registerListener(inAppUpdateListener);
+        } catch (Exception ignored) {
+            appUpdateManager = null;
+        }
+    }
+
+    private void emitInAppUpdateEvent(JSONObject payload) {
+        final String json = payload.toString();
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                String js = "window.dispatchEvent(new CustomEvent('hasana-inapp-update', { detail: " + json + " }));";
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void emitInAppUpdateInfo(AppUpdateInfo info) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("event", "info");
+            boolean available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                || info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS;
+            obj.put("available", available);
+            obj.put("inProgress", info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS);
+            obj.put("availableVersionCode", info.availableVersionCode());
+            obj.put("immediateAllowed", info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE));
+            obj.put("flexibleAllowed", info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE));
+            obj.put("installStatus", info.installStatus());
+            emitInAppUpdateEvent(obj);
+        } catch (Exception ignored) {}
+    }
+
+    private void checkPendingInAppUpdateOnResume() {
+        if (appUpdateManager == null) {
+            return;
+        }
+        try {
+            appUpdateManager.getAppUpdateInfo().addOnSuccessListener(info -> {
+                emitInAppUpdateInfo(info);
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    try {
+                        JSONObject obj = new JSONObject();
+                        obj.put("event", "installState");
+                        obj.put("status", InstallStatus.DOWNLOADED);
+                        emitInAppUpdateEvent(obj);
+                    } catch (Exception ignored) {}
+                } else if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                    && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+                    && inAppUpdateLauncher != null) {
+                    try {
+                        appUpdateManager.startUpdateFlowForResult(
+                            info,
+                            inAppUpdateLauncher,
+                            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
+                        );
+                    } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
     private final class HasanaNativeBridge {
         @JavascriptInterface
         public String getNetworkContext() {
@@ -676,6 +787,103 @@ public class MainActivity extends BridgeActivity {
         public void stopCompass() {
             compassRequested = false;
             runOnUiThread(() -> unregisterCompassSensors());
+        }
+
+        @JavascriptInterface
+        public void checkInAppUpdate() {
+            if (appUpdateManager == null) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("event", "unavailable");
+                    obj.put("reason", "manager-null");
+                    emitInAppUpdateEvent(obj);
+                } catch (Exception ignored) {}
+                return;
+            }
+            appUpdateManager.getAppUpdateInfo()
+                .addOnSuccessListener(this::handleInfoSuccess)
+                .addOnFailureListener(err -> {
+                    try {
+                        JSONObject obj = new JSONObject();
+                        obj.put("event", "unavailable");
+                        obj.put("reason", err != null ? err.getMessage() : "check-failed");
+                        emitInAppUpdateEvent(obj);
+                    } catch (Exception ignored) {}
+                });
+        }
+
+        private void handleInfoSuccess(AppUpdateInfo info) {
+            emitInAppUpdateInfo(info);
+        }
+
+        @JavascriptInterface
+        public void startInAppUpdate(String mode) {
+            if (appUpdateManager == null || inAppUpdateLauncher == null) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("event", "unavailable");
+                    obj.put("reason", "unsupported");
+                    emitInAppUpdateEvent(obj);
+                } catch (Exception ignored) {}
+                return;
+            }
+            final boolean preferFlexible = "flexible".equalsIgnoreCase(mode);
+            appUpdateManager.getAppUpdateInfo()
+                .addOnSuccessListener(info -> {
+                    boolean canImmediate = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE);
+                    boolean canFlexible = info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE);
+                    boolean available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                        || info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS;
+
+                    if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                        appUpdateManager.completeUpdate();
+                        return;
+                    }
+
+                    if (available && (canImmediate || canFlexible)) {
+                        int chosenType = preferFlexible
+                            ? (canFlexible ? AppUpdateType.FLEXIBLE : AppUpdateType.IMMEDIATE)
+                            : (canImmediate ? AppUpdateType.IMMEDIATE : AppUpdateType.FLEXIBLE);
+                        runOnUiThread(() -> {
+                            try {
+                                appUpdateManager.startUpdateFlowForResult(
+                                    info,
+                                    inAppUpdateLauncher,
+                                    AppUpdateOptions.newBuilder(chosenType).build()
+                                );
+                            } catch (Exception ex) {
+                                try {
+                                    JSONObject obj = new JSONObject();
+                                    obj.put("event", "unavailable");
+                                    obj.put("reason", ex.getMessage());
+                                    emitInAppUpdateEvent(obj);
+                                } catch (Exception ignored) {}
+                            }
+                        });
+                    } else {
+                        try {
+                            JSONObject obj = new JSONObject();
+                            obj.put("event", "unavailable");
+                            obj.put("reason", "not-available-on-play");
+                            emitInAppUpdateEvent(obj);
+                        } catch (Exception ignored) {}
+                    }
+                })
+                .addOnFailureListener(err -> {
+                    try {
+                        JSONObject obj = new JSONObject();
+                        obj.put("event", "unavailable");
+                        obj.put("reason", err != null ? err.getMessage() : "play-query-failed");
+                        emitInAppUpdateEvent(obj);
+                    } catch (Exception ignored) {}
+                });
+        }
+
+        @JavascriptInterface
+        public void completeInAppUpdate() {
+            if (appUpdateManager != null) {
+                runOnUiThread(() -> appUpdateManager.completeUpdate());
+            }
         }
     }
 }

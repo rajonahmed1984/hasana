@@ -52,7 +52,7 @@ import {
     getForbiddenStatus
 } from '../services/locationService';
 import { getBanglaDate, getHijriFallback } from '../services/banglaCalendar';
-import { subscribeToUpdateState } from '../services/appUpdate';
+import { completeAppUpdate, startAppUpdate, subscribeToUpdateState } from '../services/appUpdate';
 
 const quickAccess = [
     { to: '/quran', title: 'আল-কুরআন', desc: 'পবিত্র কুরআন শরীফ পড়ুন', icon: BookOpen },
@@ -128,6 +128,11 @@ export function HomePage() {
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
+        if (params.get('action') === 'inapp-update') {
+            startAppUpdate(appUpdateInfo?.storeUrl, 'immediate');
+            navigate('/', { replace: true });
+            return;
+        }
         if (params.get('search') === 'open' || params.get('search') === '1' || location.hash === '#search') {
             setIsSearchOpen(true);
             window.dispatchEvent(new CustomEvent('hasana:search-state', { detail: { open: true } }));
@@ -698,15 +703,37 @@ export function HomePage() {
                                 </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                                <a
-                                    href={appUpdateInfo.storeUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={() => hapticImpact()}
-                                    className="gold-gradient-btn px-3.5 py-2 rounded-full text-xs font-bold native-press"
-                                >
-                                    আপডেট
-                                </a>
+                                {appUpdateInfo.downloadStatus === 'downloaded' ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            hapticImpact();
+                                            completeAppUpdate();
+                                        }}
+                                        className="gold-gradient-btn px-3.5 py-2 rounded-full text-xs font-bold native-press"
+                                    >
+                                        ইনস্টল করুন
+                                    </button>
+                                ) : appUpdateInfo.downloadStatus === 'downloading' ? (
+                                    <span className="px-3 py-1.5 rounded-full bg-gold/20 border border-gold/40 text-xs font-bold text-gold tabular-nums">
+                                        ডাউনলোড {appUpdateInfo.progressPct ?? 0}%
+                                    </span>
+                                ) : appUpdateInfo.downloadStatus === 'installing' ? (
+                                    <span className="px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200">
+                                        ইনস্টল হচ্ছে...
+                                    </span>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            hapticImpact();
+                                            startAppUpdate(appUpdateInfo.storeUrl, 'immediate');
+                                        }}
+                                        className="gold-gradient-btn px-3.5 py-2 rounded-full text-xs font-bold native-press"
+                                    >
+                                        আপডেট
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setAppUpdateInfo(null)}

@@ -30,7 +30,7 @@ import {
     requestNotifPermission
 } from '../services/prayerNotifications';
 import { useModal } from '../context/ModalContext';
-import { checkForAppUpdate, openPlayStore } from '../services/appUpdate';
+import { checkForAppUpdate, completeAppUpdate, startAppUpdate, subscribeToUpdateState } from '../services/appUpdate';
 import { App as CapApp } from '@capacitor/app';
 import { isNative } from '../native';
 
@@ -47,7 +47,8 @@ export function SettingsPage() {
     const [notificationMsg, setNotificationMsg] = useState(null);
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [updateStatusMsg, setUpdateStatusMsg] = useState(null);
-    const [installedVer, setInstalledVer] = useState('1.3');
+    const [installedVer, setInstalledVer] = useState('1.8');
+    const [liveUpdateState, setLiveUpdateState] = useState(null);
     const [locationData, setLocationData] = useState(() => getStoredLocation());
     const [locationMode, setLocationModeState] = useState(() => getLocationMode());
     const [locationLoading, setLocationLoading] = useState(false);
@@ -57,10 +58,11 @@ export function SettingsPage() {
 
     useEffect(() => {
         const unsubTheme = subscribeToTheme(setThemeState);
+        const unsubUpdate = subscribeToUpdateState(setLiveUpdateState);
         setNotificationsActive(isPrayerNotificationEnabled());
         setDailyAyahActive(isDailyAyahNotificationEnabled());
         if (isNative()) {
-            CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.3')).catch(() => {});
+            CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.8')).catch(() => {});
         }
         const onLocChange = (e) => {
             setLocationData(e?.detail?.location || getStoredLocation());
@@ -70,6 +72,7 @@ export function SettingsPage() {
         window.addEventListener('hasana-location-changed', onLocChange);
         return () => {
             unsubTheme();
+            unsubUpdate();
             window.removeEventListener('hasana-location-changed', onLocChange);
         };
     }, []);
@@ -671,14 +674,31 @@ export function SettingsPage() {
                         }`}>
                             {updateStatusMsg.type === 'available' ? (
                                 <div className="flex items-center justify-between w-full gap-2">
-                                    <span>{updateStatusMsg.text}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => openPlayStore(updateStatusMsg.storeUrl)}
-                                        className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 active:scale-95 shadow-xs"
-                                    >
-                                        প্লে-স্টোর খুলুন
-                                    </button>
+                                    <span>
+                                        {liveUpdateState?.downloadStatus === 'downloading'
+                                            ? `আপডেট ডাউনলোড হচ্ছে (${liveUpdateState.progressPct ?? 0}%)...`
+                                            : liveUpdateState?.downloadStatus === 'downloaded'
+                                              ? 'আপডেট ডাউনলোড সম্পন্ন! রিস্টার্ট করে ইনস্টল করুন।'
+                                              : updateStatusMsg.text}
+                                    </span>
+                                    {liveUpdateState?.downloadStatus === 'downloaded' ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => completeAppUpdate()}
+                                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 active:scale-95 shadow-xs shrink-0"
+                                        >
+                                            ইনস্টল করুন
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => startAppUpdate(updateStatusMsg.storeUrl, 'immediate')}
+                                            disabled={liveUpdateState?.downloadStatus === 'downloading'}
+                                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 active:scale-95 shadow-xs shrink-0 disabled:opacity-60"
+                                        >
+                                            {liveUpdateState?.downloadStatus === 'downloading' ? 'চলছে...' : 'এখনই আপডেট করুন'}
+                                        </button>
+                                    )}
                                 </div>
                             ) : (
                                 <span>{updateStatusMsg.text}</span>
