@@ -1,4 +1,4 @@
-package com.hasanaa.app;
+package com.apptimatic.hasana;
 
 import android.Manifest;
 import android.animation.ObjectAnimator;
@@ -280,6 +280,10 @@ public class MainActivity extends BridgeActivity {
         View glow = overlay.findViewById(R.id.splash_glow);
         View loader = overlay.findViewById(R.id.splash_loader);
         View bar = overlay.findViewById(R.id.splash_bar);
+
+        // The parents don't clip their children (the logo glow needs that), so the track has to cut off
+        // the sliding bar itself, like overflow: hidden on .hs-splash-loader
+        loader.setClipToOutline(true);
 
         title.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             // Gold gradient title text (white -> #f6dc8f -> #dfab3b)

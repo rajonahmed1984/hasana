@@ -32,6 +32,10 @@ Thumbs.db
 /android/*.iml
 /android/app/*.iml
 
+# Android app bundle, made by `npm run app:build`
+/www/
+/www.tmp/
+
 # Temporary & build archives
 scratch/
 temp.ps1

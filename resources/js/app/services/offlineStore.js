@@ -1,5 +1,6 @@
 // Offline data packs for Hasana (Quran, hadith, duas), kept in Cache Storage and localStorage.
-// The service worker (public/sw.js) reads these to answer API requests when there is no internet,
+// The service worker (public/sw.js) on the website, and nativeApi.js in the Android app,
+// read these to answer API requests when there is no internet,
 // so pages keep using the normal /api URLs and work offline without changes.
 
 import { isNative } from '../native';
@@ -168,7 +169,8 @@ export const getStorageUsageMb = async () => {
  * Register the service worker (offline app shell + push) and keep its cache in step with the latest deploy.
  */
 export const registerServiceWorker = async () => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    // The Android app has its files inside it and needs no service worker
+    if (isNative() || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     try {
         await navigator.serviceWorker.register('/sw.js');
         const registration = await navigator.serviceWorker.ready;
@@ -184,20 +186,25 @@ export const registerServiceWorker = async () => {
 };
 
 /**
- * In the Android app, quietly download the Quran and duas once (and refresh monthly),
- * so they are readable offline without the user doing anything.
+ * In the Android app, quietly download the Quran once (and refresh monthly), so it is readable offline
+ * without the user doing anything. Hadith and duas are already inside the app.
  */
 export const autoDownloadForOffline = async () => {
-    if (!isNative() || !navigator.onLine) return;
+    if (!isNative()) return;
 
+    // Copies downloaded by older app versions only take up space now
     const status = await getOfflineStatus();
+    for (const pack of ['duas', 'hadith']) {
+        if (status[pack]) await removeOfflinePack(pack).catch(() => {});
+    }
+    if (!navigator.onLine) return;
+
     const stale = (pack, days) => !status[pack]
         || (status[pack].v || 1) < DATA_VERSION
         || Date.now() - status[pack].at > days * 86400000;
 
     try {
         if (stale('quran', QURAN_MAX_AGE_DAYS)) await downloadQuran();
-        if (stale('duas', QURAN_MAX_AGE_DAYS)) await downloadDuas();
     } catch (err) {
         console.warn('[Offline] Automatic download failed, will retry next launch:', err);
     }

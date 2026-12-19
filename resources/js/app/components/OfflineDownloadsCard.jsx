@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Download, HardDrive, Loader2, RefreshCw, ScrollText, Trash2, WifiOff } from 'lucide-react';
 import { DuaHandsIcon } from './IslamicIcons';
-import { hapticImpact } from '../native';
+import { hapticImpact, isNative } from '../native';
 import { useModal } from '../context/ModalContext';
 import {
     getOfflineStatus,
@@ -17,6 +17,9 @@ const PACKS = [
     { id: 'duas', title: 'দোয়া', desc: 'সকল দোয়া ও ক্যাটাগরি', size: '< ১ MB', icon: DuaHandsIcon, download: downloadDuas },
     { id: 'hadith', title: 'হাদিস', desc: 'সকল সংকলনের হাদিস', size: '≈ ৪০ MB', icon: ScrollText, download: downloadHadiths },
 ];
+
+// Part of the Android app itself, so there is nothing to download or remove
+const isBuiltIn = (pack) => isNative() && pack.id !== 'quran';
 
 const toBnDigits = (str) => {
     const bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
@@ -119,7 +122,8 @@ export function OfflineDownloadsCard() {
             <div className="space-y-3">
                 {PACKS.map((pack) => {
                     const Icon = pack.icon;
-                    const saved = status[pack.id];
+                    const builtIn = isBuiltIn(pack);
+                    const saved = builtIn || status[pack.id];
                     const isBusy = busy?.id === pack.id;
 
                     return (
@@ -148,7 +152,7 @@ export function OfflineDownloadsCard() {
                                         {saved && (
                                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500 text-white dark:bg-emerald-600 shadow-xs animate-fade-scale">
                                                 <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                                                <span>ডাউনলোড সম্পন্ন</span>
+                                                <span>{builtIn ? 'অ্যাপেই আছে' : 'ডাউনলোড সম্পন্ন'}</span>
                                             </span>
                                         )}
                                     </div>
@@ -156,10 +160,14 @@ export function OfflineDownloadsCard() {
                                         {saved ? (
                                             <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
                                                 <span>✓ অফলাইনে প্রস্তুত</span>
-                                                <span>•</span>
-                                                <span>সাইজ: {pack.size}</span>
-                                                <span>•</span>
-                                                <span>{formatDate(saved.at)}</span>
+                                                {!builtIn && (
+                                                    <>
+                                                        <span>•</span>
+                                                        <span>সাইজ: {pack.size}</span>
+                                                        <span>•</span>
+                                                        <span>{formatDate(saved.at)}</span>
+                                                    </>
+                                                )}
                                             </span>
                                         ) : (
                                             <span>{pack.desc} • {pack.size}</span>
@@ -168,7 +176,7 @@ export function OfflineDownloadsCard() {
                                 </div>
 
                                 {/* Action Buttons */}
-                                {isBusy ? (
+                                {builtIn ? null : isBusy ? (
                                     <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 border border-gold/40 text-primary font-bold text-xs tabular-nums">
                                         <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />
                                         <span>{toBnDigits(Math.round(busy.progress * 100))}%</span>

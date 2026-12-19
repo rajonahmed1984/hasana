@@ -5,6 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
+        "app:build": "vite build && php artisan app:bundle && npx cap sync android",
         "cap:sync": "npx cap sync",
         "cap:open:android": "npx cap open android",
         "cap:open:ios": "npx cap open ios"

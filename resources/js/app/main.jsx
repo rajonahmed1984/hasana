@@ -12,9 +12,14 @@ import { App } from './App';
 import { registerServiceWorker, autoDownloadForOffline } from './services/offlineStore';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { isNative } from './native';
+import { installNativeApi, removeOldServiceWorker } from './services/nativeApi';
+
+// Android app: hadith, duas etc. come from inside the app, the rest from the server
+installNativeApi();
 
 const container = document.getElementById('root');
-if (container) {
+const renderApp = () => {
+    if (!container) return;
     const root = createRoot(container);
     root.render(
         <StrictMode>
@@ -31,9 +36,17 @@ if (container) {
     if (isNative()) {
         requestAnimationFrame(() => requestAnimationFrame(() => SplashScreen.hide().catch(() => {})));
     }
+};
+
+if (isNative()) {
+    removeOldServiceWorker().then((reloading) => {
+        if (!reloading) renderApp();
+    });
+} else {
+    renderApp();
 }
 
-// Offline support: cache the app after it has loaded, then (in the Android app) fetch the Quran & duas for offline reading
+// Offline support: the website caches itself after it has loaded; the Android app fetches the Quran for offline reading
 window.addEventListener('load', () => {
     registerServiceWorker();
     setTimeout(autoDownloadForOffline, 8000);
