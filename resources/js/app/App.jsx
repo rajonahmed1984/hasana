@@ -22,6 +22,7 @@ import { setupForegroundNotifications } from './services/firebase';
 import { useModal } from './context/ModalContext';
 import { useWebBackGuard } from './services/backHandler';
 import { initAppUpdateChecks } from './services/appUpdate';
+import { NewAppMigrationModal } from './components/NewAppMigrationModal';
 
 export function App() {
     const navigate = useNavigate();
@@ -84,29 +85,32 @@ export function App() {
     }, [navigate]);
 
     return (
-        <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/quran" element={<QuranPage />} />
-            <Route path="/surah/:slug" element={<SurahPage />} />
-            <Route path="/hadith" element={<HadithPage />} />
-            <Route path="/duas" element={<DuasPage />} />
-            <Route path="/umrah" element={<UmrahGuidePage />} />
-            <Route path="/umrah-guide" element={<UmrahGuidePage />} />
-            <Route path="/bookmarks" element={<BookmarksPage />} />
-            <Route path="/prayer-times" element={<PrayerTimesPage />} />
-            <Route path="/namaz-times" element={<PrayerTimesPage />} />
-            <Route path="/prayer" element={<PrayerTimesPage />} />
-            <Route path="/qibla" element={<QiblaPage />} />
-            <Route path="/qibla-direction" element={<QiblaPage />} />
-            <Route path="/tasbih" element={<TasbihPage />} />
-            <Route path="/tasbeeh" element={<TasbihPage />} />
-            <Route path="/features" element={<FeaturesPage />} />
-            <Route path="/app-features" element={<FeaturesPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/notification" element={<NotificationPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <>
+            <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/quran" element={<QuranPage />} />
+                <Route path="/surah/:slug" element={<SurahPage />} />
+                <Route path="/hadith" element={<HadithPage />} />
+                <Route path="/duas" element={<DuasPage />} />
+                <Route path="/umrah" element={<UmrahGuidePage />} />
+                <Route path="/umrah-guide" element={<UmrahGuidePage />} />
+                <Route path="/bookmarks" element={<BookmarksPage />} />
+                <Route path="/prayer-times" element={<PrayerTimesPage />} />
+                <Route path="/namaz-times" element={<PrayerTimesPage />} />
+                <Route path="/prayer" element={<PrayerTimesPage />} />
+                <Route path="/qibla" element={<QiblaPage />} />
+                <Route path="/qibla-direction" element={<QiblaPage />} />
+                <Route path="/tasbih" element={<TasbihPage />} />
+                <Route path="/tasbeeh" element={<TasbihPage />} />
+                <Route path="/features" element={<FeaturesPage />} />
+                <Route path="/app-features" element={<FeaturesPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/explore" element={<ExplorePage />} />
+                <Route path="/notification" element={<NotificationPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+            <NewAppMigrationModal />
+        </>
     );
 }
