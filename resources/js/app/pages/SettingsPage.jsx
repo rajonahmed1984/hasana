@@ -47,7 +47,7 @@ export function SettingsPage() {
     const [notificationMsg, setNotificationMsg] = useState(null);
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [updateStatusMsg, setUpdateStatusMsg] = useState(null);
-    const [installedVer, setInstalledVer] = useState('1.8');
+    const [installedVer, setInstalledVer] = useState('1.0');
     const [liveUpdateState, setLiveUpdateState] = useState(null);
     const [locationData, setLocationData] = useState(() => getStoredLocation());
     const [locationMode, setLocationModeState] = useState(() => getLocationMode());
@@ -62,7 +62,7 @@ export function SettingsPage() {
         setNotificationsActive(isPrayerNotificationEnabled());
         setDailyAyahActive(isDailyAyahNotificationEnabled());
         if (isNative()) {
-            CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.8')).catch(() => {});
+            CapApp.getInfo().then((info) => setInstalledVer(info.version || '1.0')).catch(() => {});
         }
         const onLocChange = (e) => {
             setLocationData(e?.detail?.location || getStoredLocation());

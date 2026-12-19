@@ -506,7 +506,7 @@ export default function AdminSettings() {
                                 type="url"
                                 value={appVersion.app_store_url}
                                 onChange={(e) => setAppField('app_store_url', e.target.value)}
-                                placeholder="https://play.google.com/store/apps/details?id=com.hasanaa.app"
+                                placeholder="https://play.google.com/store/apps/details?id=com.apptimatic.hasana"
                                 className="w-full text-xs font-semibold px-4 py-3 rounded-xl border border-[#e2dfd5] dark:border-[#233e38] bg-[#f8f7f2] dark:bg-[#162724] text-[#14302b] dark:text-[#e4ebe9] outline-none focus:border-[#125e54]"
                             />
                         </div>

@@ -6,8 +6,8 @@ const DISMISS_KEY = 'hasana-update-dismissed';
 const NOTIFIED_KEY = 'hasana-update-notified-version';
 const REMIND_AFTER_MS = 24 * 60 * 60 * 1000; // Remind after 24 hours if dismissed
 const CHECK_INTERVAL_MS = 60 * 60 * 1000; // Check hourly
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.hasanaa.app';
-const PLAY_MARKET_URL = 'market://details?id=com.hasanaa.app';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.apptimatic.hasana';
+const PLAY_MARKET_URL = 'market://details?id=com.apptimatic.hasana';
 
 // Android Play Core InstallStatus constants
 const INSTALL_STATUS_DOWNLOADING = 2;
@@ -253,8 +253,8 @@ export const checkForAppUpdate = async (modal = null, { force = false, silent = 
     lastCheck = Date.now();
 
     try {
-        let installedBuild = 8;
-        let installedVersion = '1.7';
+        let installedBuild = 1;
+        let installedVersion = '1.0';
 
         try {
             const info = await CapApp.getInfo();

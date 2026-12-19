@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Hasana</string>
     <string name="title_activity_main">Hasana</string>
-    <string name="package_name">com.hasanaa.app</string>
-    <string name="custom_url_scheme">com.hasanaa.app</string>
+    <string name="package_name">com.apptimatic.hasana</string>
+    <string name="custom_url_scheme">com.apptimatic.hasana</string>
 </resources>

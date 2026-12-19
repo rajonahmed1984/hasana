@@ -1,21 +1,12 @@
 {
-  "appId": "com.hasanaa.app",
+  "appId": "com.apptimatic.hasana",
   "appName": "Hasana",
   "webDir": "www",
   "backgroundColor": "#0d3b34",
   "bundledWebRuntime": false,
   "server": {
-    "url": "https://hasanaa.com",
-    "cleartext": true,
-    "androidScheme": "https",
-    "allowNavigation": [
-      "hasanaa.com",
-      "*.hasanaa.com",
-      "127.0.0.1",
-      "localhost",
-      "10.0.2.2"
-    ],
-    "errorPath": "offline.html"
+    "hostname": "hasanaa.com",
+    "androidScheme": "https"
   },
   "android": {
     "backgroundColor": "#0d3b34",

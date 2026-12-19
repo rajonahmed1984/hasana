@@ -14,12 +14,12 @@ use Illuminate\Support\Facades\Http;
  */
 class AppVersionController extends Controller
 {
-    public const DEFAULT_STORE_URL = 'https://play.google.com/store/apps/details?id=com.hasanaa.app';
+    public const DEFAULT_STORE_URL = 'https://play.google.com/store/apps/details?id=com.apptimatic.hasana';
 
     public function show(): JsonResponse
     {
-        $dbVersion = (string) Setting::get('app_latest_version', '1.8');
-        $dbBuild = (int) Setting::get('app_latest_build', 9);
+        $dbVersion = (string) Setting::get('app_latest_version', '1.0');
+        $dbBuild = (int) Setting::get('app_latest_build', 1);
         $minBuild = (int) Setting::get('app_min_build', 1);
         $message = Setting::get('app_update_message') ?: null;
         $storeUrl = Setting::get('app_store_url') ?: self::DEFAULT_STORE_URL;
@@ -32,7 +32,7 @@ class AppVersionController extends Controller
                     ->withHeaders([
                         'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
                     ])
-                    ->get('https://play.google.com/store/apps/details?id=com.hasanaa.app&hl=en');
+                    ->get('https://play.google.com/store/apps/details?id=com.apptimatic.hasana&hl=en');
 
                 if ($response->successful()) {
                     $html = $response->body();
