@@ -9,7 +9,7 @@ export const firebaseConfig = {
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "apptimatic-f509c",
     storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "apptimatic-f509c.firebasestorage.app",
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "1021648500578",
-    appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1021648500578:android:ac8cecc83012c449a05e3b",
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1021648500578:android:4f6e9b43c65118b7a05e3b",
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-5KSZPSQZ6S"
 };
 
