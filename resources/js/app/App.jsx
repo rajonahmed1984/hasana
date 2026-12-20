@@ -22,7 +22,6 @@ import { setupForegroundNotifications } from './services/firebase';
 import { useModal } from './context/ModalContext';
 import { useWebBackGuard } from './services/backHandler';
 import { initAppUpdateChecks } from './services/appUpdate';
-import { NewAppMigrationModal } from './components/NewAppMigrationModal';
 
 export function App() {
     const navigate = useNavigate();
@@ -110,7 +109,6 @@ export function App() {
                 <Route path="/notification" element={<NotificationPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-            <NewAppMigrationModal />
         </>
     );
 }

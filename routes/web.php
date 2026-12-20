@@ -90,8 +90,8 @@ Route::get('/admin/password/reset/{token}', [ResetPasswordController::class, 'sh
 Route::post('/admin/password/reset', [ResetPasswordController::class, 'reset'])->middleware('throttle:6,1,password-reset')->name('password.update');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
-// Protect clear-cache route - admin only
-Route::middleware('auth')->get('/clear-cache', function () {
+// Protect clear-cache route - POST only (CSRF protected) + admin auth + audit log
+Route::middleware('auth')->post('/clear-cache', function (\Illuminate\Http\Request $request) {
     Artisan::call('optimize');
     Artisan::call('view:clear');
     Artisan::call('cache:clear');
@@ -99,8 +99,15 @@ Route::middleware('auth')->get('/clear-cache', function () {
     Artisan::call('config:cache');
     Artisan::call('route:clear');
 
-    return 'ok';
-});
+    \Illuminate\Support\Facades\Log::channel('security')->info('admin.cache.cleared', [
+        'event' => 'admin.cache.cleared',
+        'actor_id' => $request->user()?->id,
+        'ip' => $request->ip(),
+        'request_id' => $request->attributes->get('request_id'),
+    ]);
+
+    return response()->json(['status' => 'ok']);
+})->name('admin.clear-cache');
 
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');

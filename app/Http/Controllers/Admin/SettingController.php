@@ -7,8 +7,10 @@ use App\Http\Controllers\Api\AppVersionController;
 use App\Models\Setting;
 use App\Services\PushBroadcaster;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\File;
+use Illuminate\Validation\ValidationException;
 
 class SettingController extends Controller
 {
@@ -118,6 +120,14 @@ class SettingController extends Controller
             }
         }
 
+        Log::channel('security')->info('admin.settings.updated', [
+            'event' => 'admin.settings.updated',
+            'actor_id' => $request->user()?->id,
+            'ip' => $request->ip(),
+            'request_id' => $request->attributes->get('request_id'),
+            'fields' => array_values(array_diff(array_keys($request->all()), ['_token', '_method'])),
+        ]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => 'সকল সেটিংস এবং ব্র্যান্ড লোগো সফলভাবে সংরক্ষণ করা হয়েছে!',
@@ -140,7 +150,27 @@ class SettingController extends Controller
 
     private function storeBrandFile($file, string $key): string
     {
-        $extension = $file->getClientOriginalExtension() ?: 'png';
+        $allowedExtensions = ['svg', 'png', 'jpg', 'jpeg', 'webp', 'ico'];
+        $extension = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png'));
+        if ($extension === 'xml' && strtolower((string) $file->getClientOriginalExtension()) === 'svg') {
+            $extension = 'svg';
+        }
+        if (! in_array($extension, $allowedExtensions, true)) {
+            throw ValidationException::withMessages([
+                $key => 'Unsupported or unsafe file type.',
+            ]);
+        }
+
+        // Reject SVG files containing active/scriptable content (prevents stored XSS)
+        if ($extension === 'svg') {
+            $content = (string) file_get_contents($file->getRealPath());
+            if (preg_match('/<(script|foreignObject|iframe|object|embed)\b|<!ENTITY|\bon[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html/i', $content)) {
+                throw ValidationException::withMessages([
+                    $key => 'SVG file contains potentially unsafe active content and was rejected.',
+                ]);
+            }
+        }
+
         $filename = $key . '_' . time() . '.' . $extension;
 
         $storageDir = storage_path('app/public/logo');

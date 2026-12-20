@@ -16,6 +16,8 @@ class LoginController extends Controller
 {
     use AuthenticatesUsers;
 
+    private const MAX_OTP_ATTEMPTS = 5;
+
     protected $redirectTo = '/admin';
 
     public function __construct()
@@ -24,12 +26,26 @@ class LoginController extends Controller
         $this->middleware('auth')->only('logout');
     }
 
+    private function audit(Request $request, string $event, array $context = []): void
+    {
+        Log::channel('security')->info($event, array_merge([
+            'event' => $event,
+            'request_id' => $request->attributes->get('request_id'),
+            'ip' => $request->ip(),
+            'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
+        ], $context));
+    }
+
     /**
      * Intercept successful password login to enforce OTP verification on every admin sign-in.
      */
     protected function authenticated(Request $request, $user)
     {
         if (! config('auth.admin_otp.enabled', true)) {
+            $this->audit($request, 'auth.login.succeeded', [
+                'user_id' => $user->id,
+                'mfa' => false,
+            ]);
             return null;
         }
 
@@ -49,6 +65,7 @@ class LoginController extends Controller
             'email' => $email,
             'remember' => $remember,
             'mode' => $staticCode !== '' ? 'env' : 'email',
+            'attempts' => 0,
             'expires_at' => now()->addMinutes($ttlMinutes)->timestamp,
         ];
 
@@ -63,7 +80,11 @@ class LoginController extends Controller
                     }
                 );
             } catch (\Throwable $e) {
-                Log::error('Admin OTP email failed: ' . $e->getMessage());
+                Log::channel('security')->error('Admin OTP email failed', [
+                    'event' => 'auth.otp.email_failed',
+                    'user_id' => $userId,
+                    'error' => $e->getMessage(),
+                ]);
                 $request->session()->forget('admin_otp');
 
                 return redirect()->route('admin.login')->withErrors([
@@ -73,6 +94,10 @@ class LoginController extends Controller
         }
 
         $request->session()->put('admin_otp', $payload);
+        $this->audit($request, 'auth.login.otp_required', [
+            'user_id' => $userId,
+            'mode' => $payload['mode'],
+        ]);
 
         return redirect()->route('admin.login.otp');
     }
@@ -85,6 +110,7 @@ class LoginController extends Controller
         }
 
         if (now()->timestamp > (int) ($pending['expires_at'] ?? 0)) {
+            $this->audit($request, 'auth.otp.expired', ['user_id' => $pending['user_id']]);
             $request->session()->forget('admin_otp');
 
             return redirect()->route('admin.login')->withErrors([
@@ -112,6 +138,7 @@ class LoginController extends Controller
         }
 
         if (now()->timestamp > (int) ($pending['expires_at'] ?? 0)) {
+            $this->audit($request, 'auth.otp.expired', ['user_id' => $pending['user_id']]);
             $request->session()->forget('admin_otp');
 
             return redirect()->route('admin.login')->withErrors([
@@ -130,6 +157,26 @@ class LoginController extends Controller
         }
 
         if (! $valid) {
+            $attempts = (int) ($pending['attempts'] ?? 0) + 1;
+            $this->audit($request, 'auth.otp.failed', [
+                'user_id' => $pending['user_id'],
+                'attempt' => $attempts,
+            ]);
+
+            if ($attempts >= self::MAX_OTP_ATTEMPTS) {
+                $request->session()->forget('admin_otp');
+                $this->audit($request, 'auth.otp.locked_out', [
+                    'user_id' => $pending['user_id'],
+                ]);
+
+                return redirect()->route('admin.login')->withErrors([
+                    'email' => 'Too many invalid OTP attempts. Please sign in again.',
+                ]);
+            }
+
+            $pending['attempts'] = $attempts;
+            $request->session()->put('admin_otp', $pending);
+
             return back()->withErrors([
                 'otp' => 'Invalid OTP code. Please try again.',
             ]);
@@ -147,14 +194,29 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
         $this->guard()->login($user, $remember);
+        $this->audit($request, 'auth.login.succeeded', [
+            'user_id' => $user->id,
+            'mfa' => true,
+            'mode' => $pending['mode'] ?? 'env',
+        ]);
 
         return redirect()->intended($this->redirectPath());
     }
 
     public function cancelOtp(Request $request): RedirectResponse
     {
+        $pending = $request->session()->get('admin_otp');
+        if (! empty($pending['user_id'])) {
+            $this->audit($request, 'auth.otp.cancelled', ['user_id' => $pending['user_id']]);
+        }
         $request->session()->forget('admin_otp');
 
+        return redirect()->route('admin.login');
+    }
+
+    protected function loggedOut(Request $request)
+    {
+        $this->audit($request, 'auth.logout');
         return redirect()->route('admin.login');
     }
 }

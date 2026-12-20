@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rules\Password;
 
 class ProfileController extends Controller
@@ -39,6 +40,13 @@ class ProfileController extends Controller
 
         $user->update($validated);
 
+        Log::channel('security')->info('admin.profile.updated', [
+            'event' => 'admin.profile.updated',
+            'user_id' => $user->id,
+            'ip' => $request->ip(),
+            'request_id' => $request->attributes->get('request_id'),
+        ]);
+
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => 'Profile updated successfully!',
@@ -59,11 +67,20 @@ class ProfileController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()->symbols()],
         ]);
 
-        Auth::user()->update([
+        $user = Auth::user();
+        $user->update([
             'password' => Hash::make($validated['password']),
+        ]);
+        $request->session()->regenerate();
+
+        Log::channel('security')->info('admin.profile.password_changed', [
+            'event' => 'admin.profile.password_changed',
+            'user_id' => $user->id,
+            'ip' => $request->ip(),
+            'request_id' => $request->attributes->get('request_id'),
         ]);
 
         if ($request->expectsJson()) {

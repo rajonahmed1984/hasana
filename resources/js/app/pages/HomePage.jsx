@@ -642,48 +642,6 @@ export function HomePage() {
                 </div>
             </section>
 
-            {/* ───── Important Notice: Move to New Hasana App ───── */}
-            <section className="mx-auto max-w-5xl px-4 mt-5">
-                <div className="rounded-3xl bg-gradient-to-br from-[#063829] via-[#0a4a37] to-[#042319] border-2 border-gold/55 shadow-[0_10px_35px_rgba(0,0,0,0.28)] p-5 md:p-6 relative overflow-hidden text-white">
-                    <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-gold/15 blur-3xl pointer-events-none" />
-                    <div className="absolute inset-0 pattern opacity-20 pointer-events-none" />
-
-                    <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-start gap-3.5 min-w-0">
-                            <div className="w-12 h-12 rounded-2xl bg-gold/20 border border-gold/55 flex items-center justify-center text-gold shrink-0 shadow-md">
-                                <Sparkles className="w-6 h-6 text-gold" />
-                            </div>
-                            <div className="space-y-1.5 min-w-0">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/45 text-[11px] font-bold text-amber-200">
-                                    গুরুত্বপূর্ণ বিজ্ঞপ্তি • নতুন অ্যাপে স্থানান্তর
-                                </span>
-                                <h2 className="text-base md:text-lg font-extrabold text-white leading-snug">
-                                    বর্তমান অ্যাপটি কিছুদিনের মধ্যেই বন্ধ হয়ে যাবে
-                                </h2>
-                                <p className="text-xs md:text-sm text-emerald-100/90 leading-relaxed">
-                                    আলহামদুলিল্লাহ, সম্পূর্ণ কুরআন (১১৪টি সূরা), সহীহ হাদিস, মাসনুন দোয়া, অটো নেটওয়ার্ক লোকেশনসহ নামাজের সঠিক সময়, নতুন কিবলা কম্পাস এবং আরও উন্নত সব ফিচার নিয়ে আমাদের নতুন অ্যাপ{' '}
-                                    <span className="font-bold text-gold">“Hasana - ইসলামিক অ্যাপ”</span> প্লে-স্টোরে আপডেট করা হয়েছে। নিরবচ্ছিন্ন ইবাদত ও নতুন সব আপডেট পেতে অনুগ্রহ করে আজই নতুন অ্যাপটি ইনস্টল করুন।
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="shrink-0 md:pl-3">
-                            <a
-                                href="https://play.google.com/store/apps/details?id=com.apptimatic.hasana&hl=en"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={() => hapticImpact()}
-                                className="w-full md:w-auto gold-gradient-btn px-5 py-3 rounded-2xl text-xs md:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_6px_22px_rgba(212,175,55,0.4)] native-press whitespace-nowrap"
-                            >
-                                <Download className="w-4 h-4 shrink-0" />
-                                <span>নতুন অ্যাপ ডাউনলোড করুন</span>
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
             {/* ───── Search (opens from header / shortcut) ───── */}
             {isSearchOpen && (
                 <section className="mx-auto max-w-5xl px-4 mt-5">
