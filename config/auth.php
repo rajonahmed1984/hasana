@@ -112,4 +112,20 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Login OTP
+    |--------------------------------------------------------------------------
+    |
+    | Require an OTP on every admin login. Set ADMIN_LOGIN_OTP_CODE in .env
+    | to use a fixed code, or leave it empty to email a random 6-digit OTP.
+    |
+    */
+
+    'admin_otp' => [
+        'enabled' => filter_var(env('ADMIN_LOGIN_OTP_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'code' => env('ADMIN_LOGIN_OTP_CODE'),
+        'ttl_minutes' => (int) env('ADMIN_LOGIN_OTP_TTL', 5),
+    ],
+
 ];

@@ -21,7 +21,9 @@ use App\Http\Controllers\Api\DuaController as ApiDuaController;
 use App\Http\Controllers\Api\NotificationController as ApiNotificationController;
 use App\Http\Controllers\Api\OfflineController as ApiOfflineController;
 use App\Http\Controllers\Api\StudyController as ApiStudyController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Frontend\HasanaController;
 
 Route::prefix('api')->name('api.')->middleware(['throttle:60,1,api'])->group(function () {
@@ -79,6 +81,13 @@ Route::get('/share', [HasanaController::class, 'share'])->name('hasana.share');
 // one per-IP counter with the API limits above). AuthenticatesUsers also locks out after 5 failed attempts.
 Route::get('/admin/login', [LoginController::class, 'showLoginForm'])->name('admin.login');
 Route::post('/admin/login', [LoginController::class, 'login'])->middleware('throttle:10,1,admin-login')->name('admin.login.attempt');
+Route::get('/admin/login/otp', [LoginController::class, 'showOtpForm'])->name('admin.login.otp');
+Route::post('/admin/login/otp', [LoginController::class, 'verifyOtp'])->middleware('throttle:10,1,admin-otp')->name('admin.login.otp.verify');
+Route::post('/admin/login/otp/cancel', [LoginController::class, 'cancelOtp'])->name('admin.login.otp.cancel');
+Route::get('/admin/password/reset', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
+Route::post('/admin/password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])->middleware('throttle:6,1,password-email')->name('password.email');
+Route::get('/admin/password/reset/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
+Route::post('/admin/password/reset', [ResetPasswordController::class, 'reset'])->middleware('throttle:6,1,password-reset')->name('password.update');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 // Protect clear-cache route - admin only

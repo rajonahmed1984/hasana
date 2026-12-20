@@ -1,47 +1,56 @@
-@extends('admin.layouts.app')
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Forgot Password — Hasana Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"/>
+    <link rel="stylesheet" href="{{ asset('assets/auth-style.css') }}">
+</head>
+<body class="bg-light">
+    <div class="auth-container">
+        <div class="auth-card card">
+            <div class="card-body">
+                <div class="auth-header">
+                    <div class="auth-logo-badge">
+                        <img src="{{ logo_url() }}" alt="{{ setting('site_name', 'Hasana') }} Logo">
+                    </div>
+                    <h1>Forgot Password</h1>
+                    <p class="text-muted mb-0">We'll email you a reset link</p>
+                </div>
 
-@section('content')
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-8">
-            <div class="card">
-                <div class="card-header">{{ __('Reset Password') }}</div>
+                <form method="POST" action="{{ route('password.email') }}" class="auth-form">
+                    @csrf
 
-                <div class="card-body">
                     @if (session('status'))
-                        <div class="alert alert-success" role="alert">
+                        <div class="alert alert-success py-2 px-3 mb-3" style="font-size: 0.78rem;" role="alert">
                             {{ session('status') }}
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('password.email') }}">
-                        @csrf
+                    <div class="mb-3">
+                        <label for="email" class="form-label form-label-sm">Email</label>
+                        <input type="email" name="email" value="{{ old('email') }}" class="form-control @error('email') is-invalid @enderror" id="email" placeholder="name@example.com" required autocomplete="email" autofocus>
+                        @error('email')
+                            <span class="invalid-feedback d-block small" role="alert">
+                                <strong>{{ $message }}</strong>
+                            </span>
+                        @enderror
+                    </div>
 
-                        <div class="row mb-3">
-                            <label for="email" class="col-md-4 col-form-label text-md-end">{{ __('Email Address') }}</label>
+                    <div class="d-grid mb-2.5" style="margin-bottom: 0.75rem;">
+                        <button type="submit" class="btn btn-primary">Send Reset Link</button>
+                    </div>
 
-                            <div class="col-md-6">
-                                <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus>
-
-                                @error('email')
-                                    <span class="invalid-feedback" role="alert">
-                                        <strong>{{ $message }}</strong>
-                                    </span>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="row mb-0">
-                            <div class="col-md-6 offset-md-4">
-                                <button type="submit" class="btn btn-primary">
-                                    {{ __('Send Password Reset Link') }}
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+                    <div class="text-center" style="font-size: 0.78rem;">
+                        <a href="{{ route('admin.login') }}" class="back-to-login-link">
+                            <i class="fa-solid fa-arrow-left me-1"></i> Back to Sign in
+                        </a>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
-</div>
-@endsection
+</body>
+</html>

@@ -10,45 +10,47 @@
 </head>
 <body class="bg-light">
     <div class="auth-container">
-        <div class="auth-card card shadow-lg border-0">
+        <div class="auth-card card">
             <div class="card-body">
-                <div class="auth-header text-center">
-                    <img src="{{ logo_url() }}" alt="{{ setting('site_name', 'Hasana') }} Logo" class="logo mb-3" style="width: 160px; height: auto; margin-bottom: 16px;">
-                    <h1 class="h4 mb-1">Sign in to Hasana Admin</h1>
-                    <p class="text-muted mb-0">Use your account to manage surahs and ayahs.</p>
+                <div class="auth-header">
+                    <div class="auth-logo-badge">
+                        <img src="{{ logo_url() }}" alt="{{ setting('site_name', 'Hasana') }} Logo">
+                    </div>
+                    <h1>Hasana Admin</h1>
+                    <p class="text-muted mb-0">Sign in to continue</p>
                 </div>
 
-                <form id="loginForm" method="POST" action="{{ route('admin.login.attempt') }}" class="p-4">
+                <form id="loginForm" method="POST" action="{{ route('admin.login.attempt') }}" class="auth-form">
                     @csrf
-                    <div class="form-floating mb-3">
-                        <input type="email" name="email" value="{{ old('email') }}" class="form-control" id="email" placeholder="name@example.com" required>
-                        <label for="email">Email address</label>
+                    <div class="mb-2.5" style="margin-bottom: 0.75rem;">
+                        <label for="email" class="form-label form-label-sm">Email</label>
+                        <input type="email" name="email" value="{{ old('email') }}" class="form-control @error('email') is-invalid @enderror" id="email" placeholder="name@example.com" required autofocus>
                         @error('email')
-                            <span class="invalid-feedback d-block" role="alert">
+                            <span class="invalid-feedback d-block small" role="alert">
                                 <strong>{{ $message }}</strong>
                             </span>
                         @enderror
                     </div>
 
-                    <div class="form-floating mb-4 position-relative">
-                        <input type="password" name="password" class="form-control pe-5" id="password" placeholder="Password" required>
-                        <label for="password">Password</label>
-                        <button type="button" class="password-toggle-btn" id="togglePassword" aria-label="Show password" tabindex="-1">
-                            <i class="fa-solid fa-eye" id="togglePasswordIcon"></i>
-                        </button>
+                    <div style="margin-bottom: 0.75rem;">
+                        <label for="password" class="form-label form-label-sm">Password</label>
+                        <div class="position-relative">
+                            <input type="password" name="password" class="form-control pe-5 @error('password') is-invalid @enderror" id="password" placeholder="••••••••" required>
+                            <button type="button" class="password-toggle-btn" id="togglePassword" aria-label="Show password" tabindex="-1">
+                                <i class="fa-solid fa-eye" id="togglePasswordIcon"></i>
+                            </button>
+                        </div>
                         @error('password')
-                            <span class="invalid-feedback d-block" role="alert">
+                            <span class="invalid-feedback d-block small" role="alert">
                                 <strong>{{ $message }}</strong>
                             </span>
                         @enderror
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <div class="form-check">
+                    <div class="d-flex justify-content-between align-items-center mb-3" style="font-size: 0.78rem;">
+                        <div class="form-check mb-0">
                             <input class="form-check-input" type="checkbox" name="remember" id="rememberMe" {{ old('remember') ? 'checked' : '' }}>
-                            <label class="form-check-label" for="rememberMe">
-                                Remember me
-                            </label>
+                            <label class="form-check-label text-muted" for="rememberMe">Remember me</label>
                         </div>
                         @if (Route::has('password.request'))
                             <a href="{{ route('password.request') }}" class="forgot-password-link">Forgot password?</a>
@@ -56,7 +58,7 @@
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-primary btn-lg">Sign in</button>
+                        <button type="submit" class="btn btn-primary">Sign in</button>
                     </div>
                 </form>
             </div>
@@ -73,16 +75,9 @@
                 togglePasswordBtn.addEventListener('click', function () {
                     const isPassword = passwordInput.getAttribute('type') === 'password';
                     passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
-                    
-                    if (isPassword) {
-                        togglePasswordIcon.classList.remove('fa-eye');
-                        togglePasswordIcon.classList.add('fa-eye-slash');
-                        togglePasswordBtn.setAttribute('aria-label', 'Hide password');
-                    } else {
-                        togglePasswordIcon.classList.remove('fa-eye-slash');
-                        togglePasswordIcon.classList.add('fa-eye');
-                        togglePasswordBtn.setAttribute('aria-label', 'Show password');
-                    }
+                    togglePasswordIcon.classList.toggle('fa-eye', !isPassword);
+                    togglePasswordIcon.classList.toggle('fa-eye-slash', isPassword);
+                    togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
                 });
             }
         });
