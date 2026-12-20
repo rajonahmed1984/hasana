@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -37,17 +38,31 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('admin.login'));
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->render(function (TokenMismatchException $e, Request $request) {
+        $handlePageExpired = function (Request $request) {
             if ($request->expectsJson()) {
                 return response()->json([
                     'message' => 'Your session has expired. Please refresh and try again.',
                 ], 419);
             }
 
-            Auth::logout();
+            if (Auth::check()) {
+                Auth::logout();
+            }
 
             return redirect()
                 ->route('admin.login')
                 ->with('status', 'Your session expired. Please sign in again.');
+        };
+
+        $exceptions->render(function (TokenMismatchException $e, Request $request) use ($handlePageExpired) {
+            return $handlePageExpired($request);
+        });
+
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($handlePageExpired) {
+            if ($e->getStatusCode() === 419) {
+                return $handlePageExpired($request);
+            }
+
+            return null;
         });
     })->create();

@@ -22,6 +22,11 @@
 
                 <form id="loginForm" method="POST" action="{{ route('admin.login.attempt') }}" class="auth-form">
                     @csrf
+                    @if (session('status'))
+                        <div class="alert alert-warning py-2 px-3 mb-3" style="font-size: 0.78rem;" role="alert">
+                            {{ session('status') }}
+                        </div>
+                    @endif
                     <div class="mb-2.5" style="margin-bottom: 0.75rem;">
                         <label for="email" class="form-label form-label-sm">Email</label>
                         <input type="email" name="email" value="{{ old('email') }}" class="form-control @error('email') is-invalid @enderror" id="email" placeholder="name@example.com" required autofocus>
